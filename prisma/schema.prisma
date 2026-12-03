@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum TransactionType {
+  OPENING_BALANCE
+  BALANCE_ADJUSTMENT
+  INCOME
+  EXPENSE
+  BORROW
+  LEND
+  DEBT_REPAYMENT
+  RECEIVABLE_REPAYMENT
+  TRANSFER
+}
+
+enum AccountType {
+  CASH
+  BANK
+  MOBILE_WALLET
+  SAVINGS
+  CUSTOM
+}
+
+enum FundFlow {
+  IN
+  OUT
+}
+
+model Account {
+  id           String        @id @default(cuid())
+  name         String
+  type         AccountType
+  currency     String        @default("BDT")
+  createdAt    DateTime      @default(now())
+  entries      LedgerEntry[]
+  transactions Transaction[] @relation("TransactionAccount")
+  outgoing     Transaction[] @relation("TransferFrom")
+  incoming     Transaction[] @relation("TransferTo")
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  type         String
+  isDefault    Boolean       @default(false)
+  transactions Transaction[]
+}
+
+model Person {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  entries      LedgerEntry[]
+  transactions Transaction[]
+}
+
+model Fund {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  createdAt    DateTime       @default(now())
+  movements    FundMovement[]
+  transactions Transaction[]
+}
+
+model Transaction {
+  id            String          @id @default(cuid())
+  type          TransactionType
+  amount        Int
+  occurredAt    DateTime
+  description   String
+  accountId     String?
+  account       Account?        @relation("TransactionAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  fromAccountId String?
+  fromAccount   Account?        @relation("TransferFrom", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccountId   String?
+  toAccount     Account?        @relation("TransferTo", fields: [toAccountId], references: [id], onDelete: Restrict)
+  categoryId    String?
+  category      Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  personId      String?
+  person        Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  fundId        String?
+  fund          Fund?           @relation(fields: [fundId], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  entries       LedgerEntry[]
+  fundMovements FundMovement[]
+  auditLogs     AuditLog[]
+
+  @@index([occurredAt])
+  @@index([type])
+}
+
+model LedgerEntry {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  accountId     String?
+  account       Account?    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  personId      String?
+  person        Person?     @relation(fields: [personId], references: [id], onDelete: SetNull)
+  code          String
+  debit         Int         @default(0)
+  credit        Int         @default(0)
+  createdAt     DateTime    @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([personId, code])
+}
+
+model FundMovement {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  fundId        String
+  fund          Fund        @relation(fields: [fundId], references: [id], onDelete: Restrict)
+  amount        Int
+  flow          FundFlow
+  createdAt     DateTime    @default(now())
+
+  @@index([fundId])
+}
+
+model AuditLog {
+  id            String       @id @default(cuid())
+  transactionId String?
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  action        String
+  before        String?
+  after         String?
+  createdAt     DateTime     @default(now())
+}
