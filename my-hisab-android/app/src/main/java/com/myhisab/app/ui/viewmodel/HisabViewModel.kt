@@ -143,6 +143,22 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun saveActualCashInHand(poisha: Long, noteCounts: Map<Int, Int> = emptyMap()) {
+        viewModelScope.launch {
+            val today = MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka())
+            val encoded = UserPreferences.encodeNoteCounts(noteCounts)
+            prefs.setActualCashInHand(poisha, encoded, today)
+            _statusMessage.value = "Actual cash in hand saved: ${MoneyAndDate.formatPoisha(poisha)}"
+        }
+    }
+
+    fun clearActualCashInHand() {
+        viewModelScope.launch {
+            prefs.clearActualCashInHand()
+            _statusMessage.value = "Actual cash count cleared."
+        }
+    }
+
     fun createAccount(name: String, type: AccountType, openingBalance: String, makeDefault: Boolean, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             runAction("Account created.") {

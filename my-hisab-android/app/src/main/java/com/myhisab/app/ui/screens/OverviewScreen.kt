@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
@@ -77,10 +78,12 @@ fun OverviewScreen(
     strings: AppStrings,
     language: AppLanguage,
     snapshot: DashboardSnapshot?,
+    actualCashInHandPoisha: Long?,
     recentTransactions: List<TransactionEntity>,
     categories: List<CategoryEntity>,
     people: List<PersonEntity>,
     onNavigateForm: (TransactionType) -> Unit,
+    onNavigateHandCalculator: () -> Unit,
     onNavigateFunds: () -> Unit,
     onNavigateTransactions: () -> Unit,
     onNavigateCategories: () -> Unit,
@@ -117,6 +120,7 @@ fun OverviewScreen(
                     Text("BDT (৳) • Asia/Dhaka", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row {
+                    IconButton(onClick = onNavigateHandCalculator) { Icon(Icons.Default.Calculate, contentDescription = strings.openCalculator) }
                     IconButton(onClick = onNavigateCategories) { Icon(Icons.Default.Category, contentDescription = strings.categoriesTitle) }
                     IconButton(onClick = onNavigateBackup) { Icon(Icons.Default.Backup, contentDescription = strings.backupRestoreTitle) }
                     IconButton(onClick = onNavigateBuild) { Icon(Icons.Default.Build, contentDescription = strings.buildPageTitle) }
@@ -169,6 +173,78 @@ fun OverviewScreen(
             }
         }
 
+        // In Hand Now vs Should Be in Hand Card
+        item {
+            val diff = actualCashInHandPoisha?.let { it - snap.cashBalancePoisha }
+            val diffColor = when {
+                diff == null -> DebtAmber
+                diff == 0L -> EmeraldDeep
+                diff > 0L -> EmeraldPrimary
+                else -> ExpenseRed
+            }
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, EmeraldDeep.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth().clickable { onNavigateHandCalculator() }
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(strings.handReconciliationTitle, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                        AssistChip(
+                            onClick = onNavigateHandCalculator,
+                            label = { Text(strings.openCalculator) },
+                            leadingIcon = { Icon(Icons.Default.Calculate, null, Modifier.size(16.dp)) }
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.shouldBeInHand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(MoneyAndDate.formatPoisha(snap.cashBalancePoisha), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                        }
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                            Text(strings.actualInHand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                actualCashInHandPoisha?.let { MoneyAndDate.formatPoisha(it) } ?: strings.notCountedYet,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (actualCashInHandPoisha != null) MaterialTheme.colorScheme.onSurface else DebtAmber
+                            )
+                        }
+                    }
+                    if (diff != null) {
+                        val diffLabel = when {
+                            diff == 0L -> "${strings.perfectMatch} (৳0.00)"
+                            diff > 0L -> "${MoneyAndDate.formatPoisha(diff, showPlus = true)} • ${strings.surplusLabel}"
+                            else -> "${MoneyAndDate.formatPoisha(diff)} • ${strings.shortageLabel}"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = diffColor.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                "${strings.differenceLabel}: $diffLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = diffColor,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            "ক্যাশ হিসাব: +${MoneyAndDate.formatPoisha(snap.cashInflowsPoisha)} − ${MoneyAndDate.formatPoisha(snap.cashOutflowsPoisha)} = ${MoneyAndDate.formatPoisha(snap.cashBalancePoisha)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         // Quick Actions Strip
         item {
             Text(strings.quickActions, style = MaterialTheme.typography.titleMedium)
@@ -177,6 +253,7 @@ fun OverviewScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                AssistChip(onClick = onNavigateHandCalculator, label = { Text(strings.openCalculator) }, leadingIcon = { Icon(Icons.Default.Calculate, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.INCOME) }, label = { Text(strings.addIncome) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.EXPENSE) }, label = { Text(strings.addExpense) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.OTHER_DEPOSIT) }, label = { Text("Add Bank/Cash Balance") }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })

@@ -1,5 +1,8 @@
 package com.myhisab.app.domain.engine
 
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.Instant
@@ -9,47 +12,54 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import kotlin.math.roundToLong
 
 object MoneyAndDate {
     val DHAKA_ZONE: ZoneId = ZoneId.of("Asia/Dhaka")
     val DD_MM_YYYY: DateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ENGLISH)
     val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
 
+    private val BENGALI_DIGITS = mapOf(
+        '০' to '0', '১' to '1', '২' to '2', '৩' to '3', '৪' to '4',
+        '৫' to '5', '৬' to '6', '৭' to '7', '৮' to '8', '৯' to '9'
+    )
+
+    fun normalizeMathInput(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            when (ch) {
+                in BENGALI_DIGITS -> sb.append(BENGALI_DIGITS[ch])
+                '×', 'x', 'X' -> sb.append('*')
+                '÷' -> sb.append('/')
+                '৳', ',', ' ' -> Unit
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString().replace("BDT", "", ignoreCase = true).trim()
+    }
+
     /**
-     * Evaluates either a plain number ("250.50") or a basic arithmetic expression ("120+80*2-30").
-     * Supports +, -, *, x, ×, /, ÷ and parentheses. Returns poisha (Long) or throws IllegalArgumentException.
+     * Evaluates either a plain number ("250.50", "১২৫০") or a full math expression ("120+80*2-10%").
+     * Uses BigDecimal so 0.1+0.2=0.30 exactly with zero floating-point drift.
+     * Supports +, -, *, x, ×, /, ÷, %, parentheses, and Bengali digits ০-৯.
      */
     fun parsePoisha(raw: String, allowZero: Boolean = false): Long {
-        val cleaned = raw.trim()
-            .replace(",", "")
-            .replace("×", "*")
-            .replace("x", "*")
-            .replace("X", "*")
-            .replace("÷", "/")
-            .replace(" ", "")
-
+        val cleaned = normalizeMathInput(raw)
         if (cleaned.isEmpty()) {
             throw IllegalArgumentException("Enter an amount.")
         }
 
         // Fast path for plain decimal number
         if (Regex("^\\d{1,11}(\\.\\d{1,2})?$").matches(cleaned)) {
-            val parts = cleaned.split(".")
-            val whole = parts[0].toLong()
-            val frac = (parts.getOrElse(1) { "" }).padEnd(2, '0').toLong()
-            val poisha = Math.addExact(Math.multiplyExact(whole, 100L), frac)
+            val bd = BigDecimal(cleaned)
+            val poisha = bd.multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).longValueExact()
             if (!allowZero && poisha <= 0L) {
                 throw IllegalArgumentException("Amount must be greater than zero.")
             }
             return poisha
         }
 
-        val value = evaluateExpression(cleaned)
-        if (!value.isFinite()) {
-            throw IllegalArgumentException("Invalid amount calculation.")
-        }
-        val poisha = (value * 100.0).roundToLong()
+        val value = evaluateBigDecimal(cleaned)
+        val poisha = value.multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).longValueExact()
         if (poisha < 0L || (!allowZero && poisha <= 0L)) {
             throw IllegalArgumentException("Calculated amount must be greater than zero.")
         }
@@ -59,15 +69,20 @@ object MoneyAndDate {
     fun tryEvaluatePoisha(raw: String): Long? =
         runCatching { parsePoisha(raw, allowZero = false) }.getOrNull()
 
-    private fun evaluateExpression(expr: String): Double {
-        if (!Regex("^[0-9.+\\-*/()]+$").matches(expr)) {
+    fun tryEvaluatePoishaAllowZero(raw: String): Long? =
+        runCatching { parsePoisha(raw, allowZero = true) }.getOrNull()
+
+    private fun evaluateBigDecimal(expr: String): BigDecimal {
+        if (!Regex("^[0-9.+\\-*/()%]+$").matches(expr)) {
             throw IllegalArgumentException("Enter a valid amount or math expression (e.g. 250+150*2).")
         }
         var pos = 0
+        val mc = MathContext(16, RoundingMode.HALF_UP)
+        val hundred = BigDecimal(100)
 
         fun peek(): Char? = if (pos < expr.length) expr[pos] else null
 
-        fun parseNumber(): Double {
+        fun parseNumber(): BigDecimal {
             val start = pos
             var dotCount = 0
             while (pos < expr.length && (expr[pos].isDigit() || expr[pos] == '.')) {
@@ -76,20 +91,25 @@ object MoneyAndDate {
                 pos++
             }
             if (start == pos) throw IllegalArgumentException("Invalid expression.")
-            return expr.substring(start, pos).toDouble()
+            val token = expr.substring(start, pos)
+            if (token == ".") throw IllegalArgumentException("Invalid decimal in amount.")
+            return BigDecimal(token)
         }
 
-        lateinit var parseExpr: () -> Double
+        lateinit var parseExpr: () -> BigDecimal
 
-        fun parseFactor(): Double {
-            return when (peek()) {
+        // Returns (value, hadPercentSuffix)
+        fun parseFactorWithPercent(): Pair<BigDecimal, Boolean> {
+            val base = when (peek()) {
                 '+' -> {
                     pos++
-                    parseFactor()
+                    val (v, p) = parseFactorWithPercent()
+                    return v to p
                 }
                 '-' -> {
                     pos++
-                    -parseFactor()
+                    val (v, p) = parseFactorWithPercent()
+                    return v.negate() to p
                 }
                 '(' -> {
                     pos++
@@ -100,39 +120,57 @@ object MoneyAndDate {
                 }
                 else -> parseNumber()
             }
+            var hasPercent = false
+            var current = base
+            while (peek() == '%') {
+                pos++
+                hasPercent = true
+                current = current.divide(hundred, 10, RoundingMode.HALF_UP)
+            }
+            return current to hasPercent
         }
 
-        fun parseTerm(): Double {
-            var v = parseFactor()
+        // Returns (value, isPurePercentTerm)
+        fun parseTermWithPercent(): Pair<BigDecimal, Boolean> {
+            val (firstVal, firstPct) = parseFactorWithPercent()
+            var v = firstVal
+            var isSoloPercent = firstPct
             while (true) {
                 when (peek()) {
                     '*' -> {
                         pos++
-                        v *= parseFactor()
+                        val (rhs, _) = parseFactorWithPercent()
+                        v = v.multiply(rhs, mc)
+                        isSoloPercent = false
                     }
                     '/' -> {
                         pos++
-                        val d = parseFactor()
-                        if (d == 0.0) throw IllegalArgumentException("Cannot divide by zero.")
-                        v /= d
+                        val (rhs, _) = parseFactorWithPercent()
+                        if (rhs.compareTo(BigDecimal.ZERO) == 0) {
+                            throw IllegalArgumentException("Cannot divide by zero.")
+                        }
+                        v = v.divide(rhs, 10, RoundingMode.HALF_UP)
+                        isSoloPercent = false
                     }
-                    else -> return v
+                    else -> return v to isSoloPercent
                 }
             }
         }
 
         parseExpr = {
-            var v = parseTerm()
+            var (v, _) = parseTermWithPercent()
             var cont = true
             while (cont) {
                 when (peek()) {
                     '+' -> {
                         pos++
-                        v += parseTerm()
+                        val (rhs, rhsIsPct) = parseTermWithPercent()
+                        v = if (rhsIsPct) v.add(v.multiply(rhs, mc), mc) else v.add(rhs, mc)
                     }
                     '-' -> {
                         pos++
-                        v -= parseTerm()
+                        val (rhs, rhsIsPct) = parseTermWithPercent()
+                        v = if (rhsIsPct) v.subtract(v.multiply(rhs, mc), mc) else v.subtract(rhs, mc)
                     }
                     else -> cont = false
                 }
@@ -163,6 +201,12 @@ object MoneyAndDate {
         val whole = poisha / 100L
         val rem = kotlin.math.abs(poisha % 100L)
         return String.format(Locale.ENGLISH, "%d.%02d", whole, rem)
+    }
+
+    fun poishaToCleanInputString(poisha: Long): String {
+        val whole = poisha / 100L
+        val rem = kotlin.math.abs(poisha % 100L)
+        return if (rem == 0L) whole.toString() else String.format(Locale.ENGLISH, "%d.%02d", whole, rem)
     }
 
     fun todayDhaka(): LocalDate = LocalDate.now(DHAKA_ZONE)

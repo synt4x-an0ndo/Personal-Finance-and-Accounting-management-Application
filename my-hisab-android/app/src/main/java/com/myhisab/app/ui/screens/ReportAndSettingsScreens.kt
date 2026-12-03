@@ -592,7 +592,7 @@ fun BuildInfoScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Application Build Details", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                         BuildRow("App Name", "My Hisab (আমার হিসাব)")
-                        BuildRow("Version", "1.2.0 (Build 3)")
+                        BuildRow("Version", "1.3.0 (Build 4)")
                         BuildRow("Package ID", "com.myhisab.app")
                         BuildRow("Currency & Timezone", "BDT (৳) • Asia/Dhaka • DD-MM-YYYY")
                         BuildRow("Architecture", "Kotlin • Jetpack Compose Material 3 • MVVM")

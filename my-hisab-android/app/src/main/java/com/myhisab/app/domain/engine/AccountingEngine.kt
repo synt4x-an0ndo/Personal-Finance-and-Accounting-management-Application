@@ -120,6 +120,8 @@ data class DashboardSnapshot(
     val ownMoneyBalancePoisha: Long,
     val restrictedFundRemainingPoisha: Long,
     val cashBalancePoisha: Long,
+    val cashInflowsPoisha: Long,
+    val cashOutflowsPoisha: Long,
     val bankBalancePoisha: Long,
     val totalIncomePoisha: Long,
     val totalExpensesPoisha: Long,
@@ -872,7 +874,10 @@ class AccountingEngine {
             AccountSummary(account = acc, currentBalancePoisha = bal)
         }
         val totalAvailable = accountSummaries.sumOf { it.currentBalancePoisha }
-        val cashBalance = accountSummaries.filter { it.account.type == AccountType.CASH }.sumOf { it.currentBalancePoisha }
+        val cashAccountIds = accounts.filter { it.type == AccountType.CASH }.map { it.id }.toSet()
+        val cashInflows = entries.filter { it.accountId in cashAccountIds }.sumOf { it.debitPoisha }
+        val cashOutflows = entries.filter { it.accountId in cashAccountIds }.sumOf { it.creditPoisha }
+        val cashBalance = cashInflows - cashOutflows
         val bankBalance = accountSummaries.filter { it.account.type == AccountType.BANK }.sumOf { it.currentBalancePoisha }
 
         val totalIncome = transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPoisha }
@@ -989,6 +994,8 @@ class AccountingEngine {
             ownMoneyBalancePoisha = ownMoneyBalance,
             restrictedFundRemainingPoisha = restrictedFundRemaining,
             cashBalancePoisha = cashBalance,
+            cashInflowsPoisha = cashInflows,
+            cashOutflowsPoisha = cashOutflows,
             bankBalancePoisha = bankBalance,
             totalIncomePoisha = totalIncome,
             totalExpensesPoisha = totalExpenses,

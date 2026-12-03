@@ -3,6 +3,7 @@ package com.myhisab.app.data.preferences
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.myhisab.app.domain.model.AppLanguage
@@ -18,7 +19,10 @@ data class UserPrefsState(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val onboardingCompleted: Boolean = false,
     val pinHash: String = "",
-    val biometricEnabled: Boolean = false
+    val biometricEnabled: Boolean = false,
+    val actualCashInHandPoisha: Long? = null,
+    val noteCountsSerialized: String = "",
+    val lastCountedDate: String = ""
 )
 
 class UserPreferences(private val context: Context) {
@@ -28,15 +32,22 @@ class UserPreferences(private val context: Context) {
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
+        val ACTUAL_CASH_IN_HAND_POISHA = longPreferencesKey("actual_cash_in_hand_poisha")
+        val NOTE_COUNTS = stringPreferencesKey("note_counts_serialized")
+        val LAST_COUNTED_DATE = stringPreferencesKey("last_counted_date")
     }
 
     val stateFlow: Flow<UserPrefsState> = context.dataStore.data.map { prefs ->
+        val rawCash = prefs[Keys.ACTUAL_CASH_IN_HAND_POISHA]
         UserPrefsState(
             language = prefs[Keys.LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() } ?: AppLanguage.EN,
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.LIGHT,
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
             pinHash = prefs[Keys.PIN_HASH] ?: "",
-            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false
+            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
+            actualCashInHandPoisha = if (rawCash == null || rawCash < 0L) null else rawCash,
+            noteCountsSerialized = prefs[Keys.NOTE_COUNTS] ?: "",
+            lastCountedDate = prefs[Keys.LAST_COUNTED_DATE] ?: ""
         )
     }
 
@@ -62,10 +73,50 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.BIOMETRIC_ENABLED] = enabled }
     }
 
+    suspend fun setActualCashInHand(poisha: Long, noteCountsSerialized: String, countedDate: String) {
+        context.dataStore.edit {
+            it[Keys.ACTUAL_CASH_IN_HAND_POISHA] = poisha.coerceAtLeast(0L)
+            it[Keys.NOTE_COUNTS] = noteCountsSerialized
+            it[Keys.LAST_COUNTED_DATE] = countedDate
+        }
+    }
+
+    suspend fun clearActualCashInHand() {
+        context.dataStore.edit {
+            it.remove(Keys.ACTUAL_CASH_IN_HAND_POISHA)
+            it.remove(Keys.NOTE_COUNTS)
+            it.remove(Keys.LAST_COUNTED_DATE)
+        }
+    }
+
     fun verifyPin(pin: String, savedHash: String): Boolean =
         savedHash.isNotEmpty() && hashPin(pin) == savedHash
 
     companion object {
+        val BDT_DENOMINATIONS = listOf(1000, 500, 200, 100, 50, 20, 10, 5, 2, 1)
+
+        fun encodeNoteCounts(counts: Map<Int, Int>): String =
+            BDT_DENOMINATIONS.mapNotNull { d ->
+                val c = counts[d] ?: 0
+                if (c > 0) "$d:$c" else null
+            }.joinToString(",")
+
+        fun decodeNoteCounts(serialized: String): Map<Int, Int> {
+            if (serialized.isBlank()) return emptyMap()
+            val out = mutableMapOf<Int, Int>()
+            serialized.split(",").forEach { part ->
+                val kv = part.split(":")
+                if (kv.size == 2) {
+                    val denom = kv[0].toIntOrNull()
+                    val count = kv[1].toIntOrNull()
+                    if (denom != null && count != null && count > 0) {
+                        out[denom] = count
+                    }
+                }
+            }
+            return out
+        }
+
         fun hashPin(pin: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest("MyHisab:$pin".toByteArray())
             return digest.joinToString("") { "%02x".format(it) }

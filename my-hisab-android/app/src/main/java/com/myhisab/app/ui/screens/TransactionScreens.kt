@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -122,6 +123,8 @@ fun TransactionFormScreen(
     people: List<PersonEntity>,
     debts: List<DebtPosition> = emptyList(),
     initialPersonName: String = "",
+    initialAmount: String = "",
+    initialAccountId: Long? = null,
     onSuggestCategory: (String, CategoryType) -> CategoryEntity? = { _, _ -> null },
     onBack: () -> Unit,
     onSubmit: (TransactionRequest) -> Unit
@@ -129,9 +132,10 @@ fun TransactionFormScreen(
     val context = LocalContext.current
     val txType = editingTransaction?.type ?: initialType
 
-    var amount by remember(editingTransaction) {
-        mutableStateOf(editingTransaction?.let { MoneyAndDate.poishaToInputString(it.amountPoisha) } ?: "")
+    var amount by remember(editingTransaction, initialAmount) {
+        mutableStateOf(editingTransaction?.let { MoneyAndDate.poishaToInputString(it.amountPoisha) } ?: initialAmount)
     }
+    var showCalcDialog by remember { mutableStateOf(false) }
     var dateText by remember(editingTransaction) {
         mutableStateOf(editingTransaction?.dateDdMmYyyy ?: MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka()))
     }
@@ -148,8 +152,10 @@ fun TransactionFormScreen(
         mutableStateOf(editingTransaction?.attachmentUri ?: "")
     }
 
-    val defaultAccId = accounts.firstOrNull { it.account.isDefault }?.account?.id ?: accounts.firstOrNull()?.account?.id
-    var accountId by remember(editingTransaction, accounts) {
+    val defaultAccId = initialAccountId?.takeIf { id -> accounts.any { it.account.id == id } }
+        ?: accounts.firstOrNull { it.account.isDefault }?.account?.id
+        ?: accounts.firstOrNull()?.account?.id
+    var accountId by remember(editingTransaction, accounts, initialAccountId) {
         mutableStateOf(editingTransaction?.accountId ?: defaultAccId)
     }
     var fromAccountId by remember(editingTransaction, accounts) {
@@ -219,8 +225,23 @@ fun TransactionFormScreen(
                 label = { Text(strings.amount) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { showCalcDialog = true }) {
+                        Icon(Icons.Default.Calculate, contentDescription = "Calculator", tint = EmeraldDeep)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             )
+            if (showCalcDialog) {
+                CalculatorPadDialog(
+                    initialExpr = amount,
+                    onDismiss = { showCalcDialog = false },
+                    onApply = { evaluatedText ->
+                        amount = evaluatedText
+                        showCalcDialog = false
+                    }
+                )
+            }
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

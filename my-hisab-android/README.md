@@ -33,11 +33,11 @@ cd my-hisab-android
 ```
 
 ## Pre-built Installable APKs
-- **Signed Release APK** (`2.2 MB`, R8 minified): `my-hisab-android/apk/my-hisab-v1.2.0-release.apk`
-- **Debug APK** (`19 MB`): `my-hisab-android/apk/my-hisab-v1.2.0-debug.apk`
+- **Signed Release APK** (`2.2 MB`, R8 minified): `my-hisab-android/apk/my-hisab-v1.3.0-release.apk`
+- **Debug APK** (`19 MB`): `my-hisab-android/apk/my-hisab-v1.3.0-debug.apk`
 
 ### Installing on Android
-1. Copy `my-hisab-v1.2.0-release.apk` to your Android device (Android 7.0 / API 24 or newer).
+1. Copy `my-hisab-v1.3.0-release.apk` to your Android device (Android 7.0 / API 24 or newer).
 2. Tap the APK file and enable **"Install unknown apps"** for your file manager/browser if prompted.
 3. Open **My Hisab** (`আমার হিসাব`). On first launch, choose either:
    - **Load 03-12-2026 Opening Ledger** (৳19,000 bank opening balance, ৳7,500 + ৳1,000 opening debts, and pending planned items), or

@@ -512,4 +512,52 @@ class AccountingEngineTest {
         assertEquals(1_400_000L, snap.totalBorrowedPoisha)
         assertTrue(engine.verifyIntegrity(store).isBalanced)
     }
+
+    @Test
+    fun test15_perfectCalculatorBanglaPercentAndCashInflowOutflow() = runBlocking {
+        // BigDecimal precision & Bengali digits & percentage
+        assertEquals(30L, MoneyAndDate.parsePoisha("0.1+0.2"))
+        assertEquals(110_000L, MoneyAndDate.parsePoisha("1000+10%"))
+        assertEquals(85_000L, MoneyAndDate.parsePoisha("1000-15%"))
+        assertEquals(5_000L, MoneyAndDate.parsePoisha("500*10%"))
+        assertEquals(150_000L, MoneyAndDate.parsePoisha("১২৫০+২৫০"))
+        assertEquals(0L, MoneyAndDate.parsePoisha("0", allowZero = true))
+
+        // Cash inflow vs outflow reconciliation identity: inflows - outflows == cashBalancePoisha
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        engine.ensureDefaultCashAccount(store)
+        val cashAcc = store.accounts.first { it.type == AccountType.CASH }
+        val incCat = store.categories.first { it.type == CategoryType.INCOME && it.name == "Salary" }.id
+        val expCat = store.categories.first { it.type == CategoryType.EXPENSE && it.name == "Food" }.id
+
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.INCOME,
+                amountText = "5000",
+                dateDdMmYyyy = "03-12-2026",
+                description = "Cash salary",
+                accountId = cashAcc.id,
+                categoryId = incCat
+            )
+        )
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "1250.50",
+                dateDdMmYyyy = "03-12-2026",
+                description = "Lunch & groceries",
+                accountId = cashAcc.id,
+                categoryId = expCat
+            )
+        )
+
+        val snap = engine.computeDashboard(store, decDate)
+        assertEquals(500_000L, snap.cashInflowsPoisha)
+        assertEquals(125_050L, snap.cashOutflowsPoisha)
+        assertEquals(374_950L, snap.cashBalancePoisha)
+        assertEquals(snap.cashBalancePoisha, snap.cashInflowsPoisha - snap.cashOutflowsPoisha)
+    }
 }

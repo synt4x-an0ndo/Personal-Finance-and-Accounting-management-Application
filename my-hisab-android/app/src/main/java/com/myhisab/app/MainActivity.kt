@@ -49,6 +49,7 @@ import com.myhisab.app.ui.screens.CategoriesScreen
 import com.myhisab.app.ui.screens.DebtDetailsScreen
 import com.myhisab.app.ui.screens.DebtsScreen
 import com.myhisab.app.ui.screens.FundsScreen
+import com.myhisab.app.ui.screens.HandCalculatorScreen
 import com.myhisab.app.ui.screens.OnboardingScreen
 import com.myhisab.app.ui.screens.OverviewScreen
 import com.myhisab.app.ui.screens.ReportsScreen
@@ -178,19 +179,34 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             strings = strings,
                             language = prefsState.language,
                             snapshot = dashboard,
+                            actualCashInHandPoisha = prefsState.actualCashInHandPoisha,
                             recentTransactions = transactions,
                             categories = categories,
                             people = people,
-                            onNavigateForm = { type -> navController.navigate("form/${type.name}?txId=-1&person=") },
+                            onNavigateForm = { type -> navController.navigate("form/${type.name}?txId=-1&person=&amount=&accountId=-1") },
+                            onNavigateHandCalculator = { navController.navigate("hand_calculator") },
                             onNavigateFunds = { navController.navigate("funds") },
                             onNavigateTransactions = { navController.navigate("transactions") },
                             onNavigateCategories = { navController.navigate("categories") },
                             onNavigateBackup = { navController.navigate("backup") },
                             onNavigateSettings = { navController.navigate("settings") },
                             onNavigateBuild = { navController.navigate("build") },
-                            onEditTransaction = { tx -> navController.navigate("form/${tx.type.name}?txId=${tx.id}&person=") },
+                            onEditTransaction = { tx -> navController.navigate("form/${tx.type.name}?txId=${tx.id}&person=&amount=&accountId=-1") },
                             onDeleteTransaction = vm::deleteTransaction,
                             onExecutePlannedItem = vm::executePlannedItem
+                        )
+                    }
+                    composable("hand_calculator") {
+                        HandCalculatorScreen(
+                            strings = strings,
+                            snapshot = dashboard,
+                            prefsState = prefsState,
+                            onBack = { navController.popBackStack() },
+                            onSaveActualCash = vm::saveActualCashInHand,
+                            onClearActualCash = vm::clearActualCashInHand,
+                            onQuickTransaction = { type, amt, accId ->
+                                navController.navigate("form/${type.name}?txId=-1&person=&amount=$amt&accountId=${accId ?: -1L}")
+                            }
                         )
                     }
                     composable("transactions") {
@@ -247,16 +263,20 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                         )
                     }
                     composable(
-                        route = "form/{type}?txId={txId}&person={person}",
+                        route = "form/{type}?txId={txId}&person={person}&amount={amount}&accountId={accountId}",
                         arguments = listOf(
                             navArgument("type") { type = NavType.StringType },
                             navArgument("txId") { type = NavType.LongType; defaultValue = -1L },
-                            navArgument("person") { type = NavType.StringType; defaultValue = "" }
+                            navArgument("person") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("amount") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("accountId") { type = NavType.LongType; defaultValue = -1L }
                         )
                     ) { entry ->
                         val type = TransactionType.valueOf(entry.arguments?.getString("type") ?: TransactionType.EXPENSE.name)
                         val txId = entry.arguments?.getLong("txId") ?: -1L
                         val person = entry.arguments?.getString("person").orEmpty()
+                        val amount = entry.arguments?.getString("amount").orEmpty()
+                        val accId = (entry.arguments?.getLong("accountId") ?: -1L).takeIf { it > 0L }
                         val editingTx = if (txId > 0L) transactions.firstOrNull { it.id == txId } else null
                         TransactionFormScreen(
                             strings = strings,
@@ -269,6 +289,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             people = people,
                             debts = dashboard?.debts ?: emptyList(),
                             initialPersonName = person,
+                            initialAmount = amount,
+                            initialAccountId = accId,
                             onSuggestCategory = vm::suggestCategory,
                             onBack = { navController.popBackStack() },
                             onSubmit = { req ->
