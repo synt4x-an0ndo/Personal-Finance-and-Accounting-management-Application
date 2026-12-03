@@ -1,16 +1,20 @@
 import { AccountType } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { toMinorUnits } from "@/lib/finance";
+import { ensureDefaultAccount, toMinorUnits } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
 
 const accountSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1, "Enter an account name.").max(80),
   type: z.nativeEnum(AccountType),
-  openingBalance: z.string().regex(/^\d{1,9}(\.\d{1,2})?$/).optional().default("0")
+  openingBalance: z.preprocess(
+    (value) => (value === undefined || value === null || String(value).trim() === "" ? "0" : String(value).trim()),
+    z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an opening balance with up to two decimal places.")
+  )
 });
 
 export async function GET() {
+  await ensureDefaultAccount();
   const [accounts, balances] = await Promise.all([
     prisma.account.findMany({ orderBy: { createdAt: "asc" } }),
     prisma.ledgerEntry.groupBy({ by: ["accountId"], where: { accountId: { not: null } }, _sum: { debit: true, credit: true } })

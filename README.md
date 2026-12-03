@@ -6,6 +6,16 @@ A local-first personal accounting app built with Next.js, TypeScript, Prisma, an
 
 Requirements: Node.js 20.9 or later and npm.
 
+**macOS / Linux:**
+```bash
+npm install
+cp .env.example .env
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+**Windows (PowerShell):**
 ```powershell
 npm install
 Copy-Item .env.example .env
@@ -14,7 +24,31 @@ npm run db:seed
 npm run dev
 ```
 
-Open http://localhost:3000. Create an account with its opening balance before entering transactions. The default database is `prisma/dev.db`; keep it backed up.
+Open http://localhost:3000. On first load, a **Cash in Hand** account is created automatically and used as the default account for ordinary entries. You can add or manage additional accounts anytime from the **Accounts** tab. The default SQLite database is `prisma/dev.db`; keep it backed up.
+
+To run tests, lint, and production build checks:
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+## Android APK (v1.0.0 — 100% Offline)
+
+An offline-ready Android APK (`v1.0.0`, package `com.ledger.personalfinance`) is included in the repository:
+
+- **Direct APK Download (`v1.0.0`):** [`public/downloads/ledger-personal-finance-v1.0.0.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/ledger-personal-finance-v1.0.0.apk)
+- When running the web app locally (`npm run dev` / `npm run start`), you can also download it directly from the sidebar/header via **Android APK · v1.0.0**.
+
+### Building the APK from `mobile/`
+
+```bash
+cd mobile
+npm install
+npm run apk:debug
+```
+
+The offline mobile app runs the same double-entry poisha accounting logic locally on the device (`IndexedDB` + `localStorage`) with no server required, and supports native CSV sharing via Capacitor.
 
 ## Accounting behavior
 

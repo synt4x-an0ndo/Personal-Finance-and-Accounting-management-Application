@@ -1,5 +1,27 @@
 import { AccountType, Prisma, TransactionType } from "@prisma/client";
 import { z } from "zod";
+import { prisma } from "./prisma";
+
+export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
+  OPENING_BALANCE: "Opening balance",
+  BALANCE_ADJUSTMENT: "Other deposit (not income)",
+  INCOME: "Income",
+  EXPENSE: "Expense",
+  BORROW: "Borrow",
+  LEND: "Lend",
+  DEBT_REPAYMENT: "Debt repayment",
+  RECEIVABLE_REPAYMENT: "Lent money returned",
+  TRANSFER: "Transfer"
+};
+
+export function formatTransactionType(type: string) {
+  return TRANSACTION_TYPE_LABELS[type as TransactionType] ?? type.replaceAll("_", " ");
+}
+
+const amountStringSchema = z.preprocess(
+  (value) => (typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : value),
+  z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter a valid positive amount (digits and up to 2 decimal places, e.g. 250 or 250.50).")
+);
 
 export const transactionSchema = z.object({
   type: z.enum([
@@ -12,9 +34,9 @@ export const transactionSchema = z.object({
     "RECEIVABLE_REPAYMENT",
     "TRANSFER"
   ]),
-  amount: z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, "Enter an amount with up to two decimal places."),
-  occurredAt: z.string().min(1),
-  description: z.string().trim().min(1).max(240),
+  amount: amountStringSchema,
+  occurredAt: z.string().trim().min(1, "Select a date."),
+  description: z.string().trim().min(1, "Enter a description.").max(240, "Description must be 240 characters or fewer."),
   accountId: z.string().optional().nullable(),
   fromAccountId: z.string().optional().nullable(),
   toAccountId: z.string().optional().nullable(),
@@ -27,7 +49,7 @@ export const transactionSchema = z.object({
 export type TransactionInput = z.infer<typeof transactionSchema>;
 
 export function toMinorUnits(value: string, allowZero = false) {
-  const [whole, fraction = ""] = value.split(".");
+  const [whole, fraction = ""] = value.trim().split(".");
   const minor = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   if (!Number.isSafeInteger(minor) || minor < 0 || (!allowZero && minor === 0)) {
     throw new Error(allowZero ? "Amount cannot be negative." : "Amount must be greater than zero.");
@@ -54,8 +76,35 @@ export function localDateStart(value: string) {
 
 type Tx = Prisma.TransactionClient;
 
-function assertAccountType(type: TransactionType, accountType?: AccountType | null) {
-  if (type !== "TRANSFER" && !accountType) throw new Error("Select an account.");
+export function pickDefaultAccount<T extends { id: string; name: string; type: string }>(accounts: T[]): T | null {
+  return (
+    accounts.find((account) => account.name === "Cash in Hand") ??
+    accounts.find((account) => account.type === "CASH") ??
+    accounts[0] ??
+    null
+  );
+}
+
+let ensureAccountPromise: Promise<{ id: string; name: string; type: AccountType; currency: string; createdAt: Date }> | null = null;
+
+export async function ensureDefaultAccount(tx?: Tx) {
+  if (tx) {
+    const existing = await tx.account.findMany({ orderBy: { createdAt: "asc" } });
+    const picked = pickDefaultAccount(existing);
+    if (picked) return picked;
+    return tx.account.create({ data: { name: "Cash in Hand", type: "CASH" } });
+  }
+  if (!ensureAccountPromise) {
+    ensureAccountPromise = prisma.$transaction(async (innerTx) => {
+      const existing = await innerTx.account.findMany({ orderBy: { createdAt: "asc" } });
+      const picked = pickDefaultAccount(existing);
+      if (picked) return picked;
+      return innerTx.account.create({ data: { name: "Cash in Hand", type: "CASH" } });
+    }).finally(() => {
+      ensureAccountPromise = null;
+    });
+  }
+  return ensureAccountPromise;
 }
 
 async function getPerson(tx: Tx, name: string | null | undefined) {
@@ -84,7 +133,7 @@ export async function writeTransaction(tx: Tx, input: TransactionInput, id?: str
   const amount = toMinorUnits(input.amount);
   const occurredAt = localDateStart(input.occurredAt);
   const type = input.type as TransactionType;
-  const accountId = input.accountId || null;
+  let accountId: string | null = input.accountId?.trim() || null;
   let personId: string | null = null;
   const fund = ["BORROW", "EXPENSE", "DEBT_REPAYMENT"].includes(type) ? await getFund(tx, input) : null;
 
@@ -96,16 +145,30 @@ export async function writeTransaction(tx: Tx, input: TransactionInput, id?: str
     if (!input.fromAccountId || !input.toAccountId || input.fromAccountId === input.toAccountId) {
       throw new Error("Choose two different accounts for a transfer.");
     }
+    const [fromAccount, toAccount] = await Promise.all([
+      tx.account.findUnique({ where: { id: input.fromAccountId } }),
+      tx.account.findUnique({ where: { id: input.toAccountId } })
+    ]);
+    if (!fromAccount || !toAccount) {
+      throw new Error("Choose valid source and destination accounts for a transfer.");
+    }
+    accountId = null;
+  } else if (accountId) {
+    const account = await tx.account.findUnique({ where: { id: accountId } });
+    if (!account) throw new Error("Selected account was not found.");
   } else {
-    const account = accountId ? await tx.account.findUnique({ where: { id: accountId } }) : null;
-    assertAccountType(type, account?.type);
+    const defaultAccount = await ensureDefaultAccount(tx);
+    accountId = defaultAccount.id;
   }
 
-  if (["INCOME", "EXPENSE"].includes(type) && !input.categoryId) {
+  const usesCategory = type === "INCOME" || type === "EXPENSE";
+  const categoryId = usesCategory ? input.categoryId?.trim() || null : null;
+
+  if (usesCategory && !categoryId) {
     throw new Error("Select a category.");
   }
-  if (input.categoryId) {
-    const category = await tx.category.findUnique({ where: { id: input.categoryId } });
+  if (categoryId) {
+    const category = await tx.category.findUnique({ where: { id: categoryId } });
     if (!category || category.type !== (type === "INCOME" ? "INCOME" : "EXPENSE")) {
       throw new Error("The selected category does not match this transaction.");
     }
@@ -133,7 +196,7 @@ export async function writeTransaction(tx: Tx, input: TransactionInput, id?: str
     accountId: type === "TRANSFER" ? null : accountId,
     fromAccountId: type === "TRANSFER" ? input.fromAccountId! : null,
     toAccountId: type === "TRANSFER" ? input.toAccountId! : null,
-    categoryId: input.categoryId || null,
+    categoryId,
     personId,
     fundId: fund?.id ?? null
   };

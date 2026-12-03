@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
+import { ensureDefaultAccount, pickDefaultAccount } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const firstAccount = await prisma.account.findFirst({ select: { id: true } });
-  if (!firstAccount) {
-    await prisma.account.create({ data: { name: "Cash in Hand", type: "CASH" } });
-  }
+  await ensureDefaultAccount();
   const todayDhaka = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
   const [year, month] = todayDhaka.split("-").map(Number);
   const monthStart = new Date(`${year}-${String(month).padStart(2, "0")}-01T00:00:00+06:00`);
@@ -83,6 +81,7 @@ export async function GET() {
   const cashBalance = accountRows.filter((account) => account.type === "CASH").reduce((total, account) => total + account.balance, 0);
   const bankBalance = accountRows.filter((account) => account.type === "BANK").reduce((total, account) => total + account.balance, 0);
   return NextResponse.json({
+    defaultAccountId: pickDefaultAccount(accountRows)?.id ?? null,
     accounts: accountRows,
     transactions: recent,
     categories,
