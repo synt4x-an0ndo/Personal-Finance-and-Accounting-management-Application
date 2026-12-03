@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Restore
@@ -36,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.myhisab.app.data.local.entity.AuditLogEntity
 import com.myhisab.app.data.local.entity.CategoryEntity
@@ -429,7 +436,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onOpenBuild, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Build, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("${strings.buildPageTitle} — Gazi Mohammad Anondo")
+                    Text("${strings.buildPageTitle} — Gm millat (Anondo)")
                 }
             }
             item {
@@ -486,7 +493,8 @@ fun BackupRestoreScreen(
     strings: AppStrings,
     onBack: () -> Unit,
     onExportBackup: (android.net.Uri) -> Unit,
-    onRestoreBackup: (android.net.Uri) -> Unit
+    onRestoreBackup: (android.net.Uri) -> Unit,
+    onLoadDec2026Opening: () -> Unit = {}
 ) {
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) onExportBackup(uri)
@@ -536,6 +544,13 @@ fun BackupRestoreScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(strings.restoreBackupJson)
             }
+
+            OutlinedButton(
+                onClick = onLoadDec2026Opening,
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Text(strings.startDec2026Btn)
+            }
         }
     }
 }
@@ -547,6 +562,11 @@ fun BuildInfoScreen(
     onBack: () -> Unit,
     onVerifyIntegrity: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
+    fun openLink(url: String) {
+        runCatching { uriHandler.openUri(url) }
+    }
+
     Scaffold(topBar = { HisabTopBar(strings.buildPageTitle, onBack = onBack) }) { pad ->
         LazyColumn(
             modifier = Modifier
@@ -564,20 +584,58 @@ fun BuildInfoScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Built & Maintained By", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
                         Text(
-                            "Gazi Mohammad Anondo",
+                            "Gm millat (Anondo)",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = EmeraldDeep
                         )
-                        Text(
-                            "GitHub: synt4x-an0ndo",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.clickable { openLink("mailto:eng.gmanondo@gmail.com") }
+                        ) {
+                            Icon(Icons.Default.Email, contentDescription = null, tint = EmeraldDeep)
+                            Text(
+                                "eng.gmanondo@gmail.com",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Connect & Portfolio", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                        ProfileLinkRow(
+                            label = "Portfolio",
+                            displayUrl = "gmanondo.me",
+                            onClick = { openLink("https://gmanondo.me") }
                         )
-                        Text(
-                            "gazimohammadanondo@gmail.com",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        ProfileLinkRow(
+                            label = "Facebook",
+                            displayUrl = "facebook.com/user.fakefox",
+                            onClick = { openLink("https://www.facebook.com/user.fakefox") }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        ProfileLinkRow(
+                            label = "LinkedIn",
+                            displayUrl = "linkedin.com/in/gm-anondo",
+                            onClick = { openLink("https://www.linkedin.com/in/gm-anondo") }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        ProfileLinkRow(
+                            label = "Email",
+                            displayUrl = "eng.gmanondo@gmail.com",
+                            onClick = { openLink("mailto:eng.gmanondo@gmail.com") }
                         )
                     }
                 }
@@ -589,15 +647,21 @@ fun BuildInfoScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Application Build Details", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                         BuildRow("App Name", "My Hisab (আমার হিসাব)")
-                        BuildRow("Version", "1.3.0 (Build 4)")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        BuildRow("Version", "1.4.0 (Build 5)")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow("Package ID", "com.myhisab.app")
-                        BuildRow("Currency & Timezone", "BDT (৳) • Asia/Dhaka • DD-MM-YYYY")
-                        BuildRow("Architecture", "Kotlin • Jetpack Compose Material 3 • MVVM")
-                        BuildRow("Storage", "Room SQLite (Integer Poisha Double-Entry)")
-                        BuildRow("Network Access", "100% Offline (Zero INTERNET Permission)")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        BuildRow("Currency & Timezone", "BDT (৳) • Asia/Dhaka\nDD-MM-YYYY")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        BuildRow("Architecture", "Kotlin • Jetpack Compose\nMaterial 3 • MVVM")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        BuildRow("Storage", "Room SQLite\nInteger Poisha Double-Entry")
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        BuildRow("Network Access", "100% Offline\nZero INTERNET Permission")
                     }
                 }
             }
@@ -622,12 +686,43 @@ fun BuildInfoScreen(
 }
 
 @Composable
+private fun ProfileLinkRow(label: String, displayUrl: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Language, contentDescription = null, tint = EmeraldDeep)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(displayUrl, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = EmeraldDeep)
+        }
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open $label", tint = EmeraldDeep)
+    }
+}
+
+@Composable
 private fun BuildRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.42f)
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.58f)
+        )
     }
 }

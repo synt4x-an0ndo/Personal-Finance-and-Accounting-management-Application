@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +50,6 @@ import com.myhisab.app.ui.screens.CategoriesScreen
 import com.myhisab.app.ui.screens.DebtDetailsScreen
 import com.myhisab.app.ui.screens.DebtsScreen
 import com.myhisab.app.ui.screens.FundsScreen
-import com.myhisab.app.ui.screens.HandCalculatorScreen
 import com.myhisab.app.ui.screens.OnboardingScreen
 import com.myhisab.app.ui.screens.OverviewScreen
 import com.myhisab.app.ui.screens.ReportsScreen
@@ -165,7 +165,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                                     }
                                 },
                                 icon = { Icon(icon, contentDescription = label) },
-                                label = { Text(label, maxLines = 1) }
+                                label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -179,12 +179,11 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             strings = strings,
                             language = prefsState.language,
                             snapshot = dashboard,
-                            actualCashInHandPoisha = prefsState.actualCashInHandPoisha,
                             recentTransactions = transactions,
                             categories = categories,
                             people = people,
                             onNavigateForm = { type -> navController.navigate("form/${type.name}?txId=-1&person=&amount=&accountId=-1") },
-                            onNavigateHandCalculator = { navController.navigate("hand_calculator") },
+                            onLoadDec2026Opening = vm::loadDec2026OpeningDataNow,
                             onNavigateFunds = { navController.navigate("funds") },
                             onNavigateTransactions = { navController.navigate("transactions") },
                             onNavigateCategories = { navController.navigate("categories") },
@@ -194,19 +193,6 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onEditTransaction = { tx -> navController.navigate("form/${tx.type.name}?txId=${tx.id}&person=&amount=&accountId=-1") },
                             onDeleteTransaction = vm::deleteTransaction,
                             onExecutePlannedItem = vm::executePlannedItem
-                        )
-                    }
-                    composable("hand_calculator") {
-                        HandCalculatorScreen(
-                            strings = strings,
-                            snapshot = dashboard,
-                            prefsState = prefsState,
-                            onBack = { navController.popBackStack() },
-                            onSaveActualCash = vm::saveActualCashInHand,
-                            onClearActualCash = vm::clearActualCashInHand,
-                            onQuickTransaction = { type, amt, accId ->
-                                navController.navigate("form/${type.name}?txId=-1&person=&amount=$amt&accountId=${accId ?: -1L}")
-                            }
                         )
                     }
                     composable("transactions") {
@@ -384,7 +370,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             strings = strings,
                             onBack = { navController.popBackStack() },
                             onExportBackup = vm::exportBackupToUri,
-                            onRestoreBackup = vm::restoreBackupFromUri
+                            onRestoreBackup = vm::restoreBackupFromUri,
+                            onLoadDec2026Opening = vm::loadDec2026OpeningDataNow
                         )
                     }
                 }

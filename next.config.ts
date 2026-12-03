@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Disposition",
-            value: 'attachment; filename="my-hisab-v1.3.0-release.apk"'
+            value: 'attachment; filename="my-hisab-v1.4.0-release.apk"'
           },
           {
             key: "X-Content-Type-Options",

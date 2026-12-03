@@ -3,10 +3,8 @@ import path from "node:path";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const variant = searchParams.get("variant") === "debug" ? "debug" : "release";
-  const fileName = variant === "debug" ? "my-hisab-v1.3.0-debug.apk" : "my-hisab-v1.3.0-release.apk";
+export async function GET() {
+  const fileName = "my-hisab-v1.4.0-release.apk";
   const apkPath = path.join(process.cwd(), "public", "downloads", fileName);
 
   try {

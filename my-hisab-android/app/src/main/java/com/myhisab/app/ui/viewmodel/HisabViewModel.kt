@@ -74,7 +74,9 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            runCatching { repo.initializeEmptyLedger() }
+            runCatching {
+                repo.initializeEmptyLedger()
+            }
         }
     }
 
@@ -112,7 +114,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun completeOnboardingDec2026() {
+    fun loadDec2026OpeningDataNow() {
         viewModelScope.launch {
             runAction("Loaded 03-12-2026 opening balances, debts & planned items.") {
                 repo.initializeDec2026OpeningData()
@@ -120,6 +122,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun completeOnboardingDec2026() = loadDec2026OpeningDataNow()
 
     fun setLanguage(lang: AppLanguage) {
         viewModelScope.launch { prefs.setLanguage(lang) }

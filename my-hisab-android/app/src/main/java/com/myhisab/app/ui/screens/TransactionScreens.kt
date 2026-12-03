@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -135,7 +134,6 @@ fun TransactionFormScreen(
     var amount by remember(editingTransaction, initialAmount) {
         mutableStateOf(editingTransaction?.let { MoneyAndDate.poishaToInputString(it.amountPoisha) } ?: initialAmount)
     }
-    var showCalcDialog by remember { mutableStateOf(false) }
     var dateText by remember(editingTransaction) {
         mutableStateOf(editingTransaction?.dateDdMmYyyy ?: MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka()))
     }
@@ -225,23 +223,8 @@ fun TransactionFormScreen(
                 label = { Text(strings.amount) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 singleLine = true,
-                trailingIcon = {
-                    IconButton(onClick = { showCalcDialog = true }) {
-                        Icon(Icons.Default.Calculate, contentDescription = "Calculator", tint = EmeraldDeep)
-                    }
-                },
                 modifier = Modifier.fillMaxWidth()
             )
-            if (showCalcDialog) {
-                CalculatorPadDialog(
-                    initialExpr = amount,
-                    onDismiss = { showCalcDialog = false },
-                    onApply = { evaluatedText ->
-                        amount = evaluatedText
-                        showCalcDialog = false
-                    }
-                )
-            }
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

@@ -94,6 +94,12 @@ class HisabRepository(
 
     suspend fun initializeDec2026OpeningData() {
         db.withTransaction {
+            val existingTxs = dao.getAllTransactions()
+            if (existingTxs.isEmpty()) {
+                // Remove auto-created empty placeholder accounts/planned items so Dec 2026 opening data loads cleanly
+                dao.clearPlannedItems()
+                dao.clearAccounts()
+            }
             engine.initializeUserOpeningDataDec2026(store)
         }
     }

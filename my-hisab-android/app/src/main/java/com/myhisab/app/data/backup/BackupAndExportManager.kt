@@ -230,7 +230,7 @@ object BackupSerializer {
             FundEntity(
                 id = o.getLong("id"),
                 name = o.getString("name"),
-                sourcePersonId = if (o.has("sourcePersonId")) o.getLong("sourcePersonId") else null,
+                sourcePersonId = if (o.has("sourcePersonId") && !o.isNull("sourcePersonId")) o.getLong("sourcePersonId") else null,
                 notes = o.optString("notes", ""),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis())
             )
@@ -245,12 +245,12 @@ object BackupSerializer {
                 amountPoisha = o.getLong("amountPoisha"),
                 occurredAtMillis = o.getLong("occurredAtMillis"),
                 dateDdMmYyyy = o.getString("dateDdMmYyyy"),
-                accountId = if (o.has("accountId")) o.getLong("accountId") else null,
-                fromAccountId = if (o.has("fromAccountId")) o.getLong("fromAccountId") else null,
-                toAccountId = if (o.has("toAccountId")) o.getLong("toAccountId") else null,
-                categoryId = if (o.has("categoryId")) o.getLong("categoryId") else null,
-                personId = if (o.has("personId")) o.getLong("personId") else null,
-                fundId = if (o.has("fundId")) o.getLong("fundId") else null,
+                accountId = if (o.has("accountId") && !o.isNull("accountId")) o.getLong("accountId") else null,
+                fromAccountId = if (o.has("fromAccountId") && !o.isNull("fromAccountId")) o.getLong("fromAccountId") else null,
+                toAccountId = if (o.has("toAccountId") && !o.isNull("toAccountId")) o.getLong("toAccountId") else null,
+                categoryId = if (o.has("categoryId") && !o.isNull("categoryId")) o.getLong("categoryId") else null,
+                personId = if (o.has("personId") && !o.isNull("personId")) o.getLong("personId") else null,
+                fundId = if (o.has("fundId") && !o.isNull("fundId")) o.getLong("fundId") else null,
                 incomeSource = o.optString("incomeSource", ""),
                 description = o.getString("description"),
                 notes = o.optString("notes", ""),
@@ -267,8 +267,8 @@ object BackupSerializer {
             LedgerEntryEntity(
                 id = o.getLong("id"),
                 transactionId = o.getLong("transactionId"),
-                accountId = if (o.has("accountId")) o.getLong("accountId") else null,
-                personId = if (o.has("personId")) o.getLong("personId") else null,
+                accountId = if (o.has("accountId") && !o.isNull("accountId")) o.getLong("accountId") else null,
+                personId = if (o.has("personId") && !o.isNull("personId")) o.getLong("personId") else null,
                 code = LedgerCode.valueOf(o.getString("code")),
                 debitPoisha = o.getLong("debitPoisha"),
                 creditPoisha = o.getLong("creditPoisha"),

@@ -560,4 +560,25 @@ class AccountingEngineTest {
         assertEquals(374_950L, snap.cashBalancePoisha)
         assertEquals(snap.cashBalancePoisha, snap.cashInflowsPoisha - snap.cashOutflowsPoisha)
     }
+
+    @Test
+    fun test16_restoreDec2026OpeningWorksAfterEmptyAccountsCleared() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        engine.ensureDefaultCashAccount(store) // Simulates HisabViewModel.init pre-seeding empty accounts
+        assertEquals(2, store.accounts.size)
+
+        // When no transactions exist, clearing placeholder accounts allows Dec 2026 opening data to load
+        if (store.transactions.isEmpty()) {
+            store.plannedItems.clear()
+            store.accounts.clear()
+        }
+        engine.initializeUserOpeningDataDec2026(store)
+
+        val snap = engine.computeDashboard(store, decDate)
+        assertEquals(1_900_000L, snap.bankBalancePoisha)
+        assertEquals(850_000L, snap.outstandingDebtPoisha)
+        assertEquals(1_050_000L, snap.netWorthPoisha)
+        assertTrue(snap.plannedItems.isNotEmpty())
+    }
 }
