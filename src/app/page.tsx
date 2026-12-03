@@ -474,8 +474,8 @@ export default function Home() {
           </a>
           <div className="mobile-header-meta">
             {!offlineMode && (
-              <a className="mobile-apk-link" href="/downloads/ledger-personal-finance-v1.0.0.apk" download="ledger-personal-finance-v1.0.0.apk">
-                ↓ APK v1.0.0
+              <a className="mobile-apk-link" href="/downloads/my-hisab-v1.0.0-release.apk" download="my-hisab-v1.0.0-release.apk">
+                ↓ My Hisab APK
               </a>
             )}
             <span className="mobile-status-pill"><span className="status-dot" />{offlineMode ? "Offline" : "Synced"}</span>
@@ -491,9 +491,9 @@ export default function Home() {
           ))}
         </nav>
         {!offlineMode && (
-          <a className="apk-download-card" href="/downloads/ledger-personal-finance-v1.0.0.apk" download="ledger-personal-finance-v1.0.0.apk">
-            <span>↓ Android APK</span>
-            <strong>v1.0.0 · Offline app</strong>
+          <a className="apk-download-card" href="/downloads/my-hisab-v1.0.0-release.apk" download="my-hisab-v1.0.0-release.apk">
+            <span>↓ My Hisab APK</span>
+            <strong>v1.0.0 · Native Kotlin App</strong>
           </a>
         )}
         <div className="sidebar-note"><span className="status-dot" />{offlineMode ? "Offline ledger on device · v1.0.0" : "Your ledger is up to date"}</div>

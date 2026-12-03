@@ -33,22 +33,23 @@ npm run lint
 npm run build
 ```
 
-## Android APK (v1.0.0 — 100% Offline)
+## Native Android App — My Hisab (`আমার হিসাব`) (`v1.0.0`)
 
-An offline-ready Android APK (`v1.0.0`, package `com.ledger.personalfinance`) is included in the repository:
+A 100% offline native Kotlin + Jetpack Compose + Room SQLite Android app (`com.myhisab.app`) is available in [`my-hisab-android/`](./my-hisab-android):
 
-- **Direct APK Download (`v1.0.0`):** [`public/downloads/ledger-personal-finance-v1.0.0.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/ledger-personal-finance-v1.0.0.apk)
-- When running the web app locally (`npm run dev` / `npm run start`), you can also download it directly from the sidebar/header via **Android APK · v1.0.0**.
+- **Direct Signed Release APK (`2.2 MB`, recommended):** [`public/downloads/my-hisab-v1.0.0-release.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.0.0-release.apk) (also at `my-hisab-android/apk/my-hisab-v1.0.0-release.apk`)
+- **Debug APK (`19 MB`):** [`public/downloads/my-hisab-v1.0.0-debug.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.0.0-debug.apk) (also at `my-hisab-android/apk/my-hisab-v1.0.0-debug.apk`)
+- **Legacy Capacitor Web-Wrapper APK (`v1.0.0`):** [`public/downloads/ledger-personal-finance-v1.0.0.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/ledger-personal-finance-v1.0.0.apk)
+- When running the web app (`npm run dev` / `npm run start`), you can also download **My Hisab APK v1.0.0** directly from the sidebar/header button.
 
-### Building the APK from `mobile/`
+### Building My Hisab from `my-hisab-android/`
 
 ```bash
-cd mobile
-npm install
-npm run apk:debug
+cd my-hisab-android
+./gradlew testDebugUnitTest assembleDebug assembleRelease
 ```
 
-The offline mobile app runs the same double-entry poisha accounting logic locally on the device (`IndexedDB` + `localStorage`) with no server required, and supports native CSV sharing via Capacitor.
+The native Android app uses Room SQLite double-entry poisha accounting (`Long`), Jetpack Compose Material 3, English + বাংলা localization, Light & Dark mode, PIN/Biometric lock, 5 Canvas charts, SAF JSON Backup/Restore, CSV export, and native Android PDF export.
 
 ## Accounting behavior
 
