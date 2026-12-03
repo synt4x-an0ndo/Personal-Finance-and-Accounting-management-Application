@@ -1,0 +1,502 @@
+package com.myhisab.app.ui.screens
+
+import android.app.DatePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.myhisab.app.data.local.entity.AuditLogEntity
+import com.myhisab.app.data.local.entity.CategoryEntity
+import com.myhisab.app.data.preferences.UserPrefsState
+import com.myhisab.app.domain.engine.DashboardSnapshot
+import com.myhisab.app.domain.engine.IntegrityReport
+import com.myhisab.app.domain.engine.MoneyAndDate
+import com.myhisab.app.domain.engine.PeriodReport
+import com.myhisab.app.domain.model.AppLanguage
+import com.myhisab.app.domain.model.CategoryType
+import com.myhisab.app.domain.model.ThemeMode
+import com.myhisab.app.ui.components.DonutBreakdownChartCard
+import com.myhisab.app.ui.components.HisabTopBar
+import com.myhisab.app.ui.components.MetricCard
+import com.myhisab.app.ui.components.MonthlyIncomeExpenseChartCard
+import com.myhisab.app.ui.components.SimpleBarChartCard
+import com.myhisab.app.ui.i18n.AppStrings
+import com.myhisab.app.ui.theme.DebtAmber
+import com.myhisab.app.ui.theme.EmeraldDeep
+import com.myhisab.app.ui.theme.EmeraldPrimary
+import com.myhisab.app.ui.theme.ExpenseRed
+import java.time.LocalDate
+
+enum class ReportTab { DAILY, MONTHLY, YEARLY, CUSTOM }
+
+@Composable
+fun ReportsScreen(
+    strings: AppStrings,
+    snapshot: DashboardSnapshot?,
+    loadReport: suspend (LocalDate, LocalDate) -> Result<PeriodReport>,
+    onExportCsv: (android.net.Uri, PeriodReport) -> Unit,
+    onExportPdf: (android.net.Uri, PeriodReport) -> Unit
+) {
+    val context = LocalContext.current
+    val today = remember { MoneyAndDate.todayDhaka() }
+    var activeTab by remember { mutableStateOf(ReportTab.MONTHLY) }
+    var customFrom by remember { mutableStateOf(today.withDayOfMonth(1)) }
+    var customTo by remember { mutableStateOf(today) }
+    var report by remember { mutableStateOf<PeriodReport?>(null) }
+
+    val (fromDate, toDate) = remember(activeTab, customFrom, customTo, today) {
+        when (activeTab) {
+            ReportTab.DAILY -> today to today
+            ReportTab.MONTHLY -> MoneyAndDate.monthRange(today)
+            ReportTab.YEARLY -> MoneyAndDate.yearRange(today)
+            ReportTab.CUSTOM -> customFrom to customTo
+        }
+    }
+
+    LaunchedEffect(fromDate, toDate) {
+        loadReport(fromDate, toDate).onSuccess { report = it }
+    }
+
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val rep = report
+        if (uri != null && rep != null) onExportCsv(uri, rep)
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val rep = report
+        if (uri != null && rep != null) onExportPdf(uri, rep)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(strings.reportsTitle, style = MaterialTheme.typography.titleLarge)
+        }
+        item {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = activeTab == ReportTab.DAILY, onClick = { activeTab = ReportTab.DAILY }, label = { Text(strings.daily) })
+                FilterChip(selected = activeTab == ReportTab.MONTHLY, onClick = { activeTab = ReportTab.MONTHLY }, label = { Text(strings.monthly) })
+                FilterChip(selected = activeTab == ReportTab.YEARLY, onClick = { activeTab = ReportTab.YEARLY }, label = { Text(strings.yearly) })
+                FilterChip(selected = activeTab == ReportTab.CUSTOM, onClick = { activeTab = ReportTab.CUSTOM }, label = { Text(strings.custom) })
+            }
+        }
+
+        if (activeTab == ReportTab.CUSTOM) {
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            DatePickerDialog(context, { _, y, m, d -> customFrom = LocalDate.of(y, m + 1, d) }, customFrom.year, customFrom.monthValue - 1, customFrom.dayOfMonth).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("From: ${MoneyAndDate.formatDateDdMmYyyy(customFrom)}") }
+                    OutlinedButton(
+                        onClick = {
+                            DatePickerDialog(context, { _, y, m, d -> customTo = LocalDate.of(y, m + 1, d) }, customTo.year, customTo.monthValue - 1, customTo.dayOfMonth).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("To: ${MoneyAndDate.formatDateDdMmYyyy(customTo)}") }
+                }
+            }
+        }
+
+        val rep = report
+        if (rep != null) {
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { pdfLauncher.launch("my-hisab-report-${MoneyAndDate.formatDateDdMmYyyy(toDate)}.pdf") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.exportPdf)
+                    }
+                    OutlinedButton(
+                        onClick = { csvLauncher.launch("my-hisab-report-${MoneyAndDate.formatDateDdMmYyyy(toDate)}.csv") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Download, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.exportCsv)
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCard("Opening Balance", rep.openingBalancePoisha, Modifier.weight(1f))
+                        MetricCard("Closing Balance", rep.closingBalancePoisha, Modifier.weight(1f), EmeraldDeep)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCard(strings.totalIncome, rep.totalIncomePoisha, Modifier.weight(1f), EmeraldDeep)
+                        MetricCard(strings.totalExpenses, rep.totalExpensesPoisha, Modifier.weight(1f), ExpenseRed)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCard("New Borrowings", rep.newBorrowingsPoisha, Modifier.weight(1f), DebtAmber)
+                        MetricCard("Debt Repayments", rep.debtRepaymentsPoisha, Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MetricCard("Money Lent", rep.moneyLentPoisha, Modifier.weight(1f))
+                        MetricCard("Collected Back", rep.moneyReceivedBackPoisha, Modifier.weight(1f), EmeraldDeep)
+                    }
+                }
+            }
+        }
+
+        // All 5 Native Canvas Charts
+        if (snapshot != null) {
+            item {
+                MonthlyIncomeExpenseChartCard(
+                    title = "Monthly Income vs Expense",
+                    points = snapshot.monthlyChart,
+                    incomeLabel = strings.totalIncome,
+                    expenseLabel = strings.totalExpenses
+                )
+            }
+            item {
+                SimpleBarChartCard(
+                    title = "Daily Spending (Last 7 Days)",
+                    slices = snapshot.dailySpendingChart,
+                    barColor = ExpenseRed
+                )
+            }
+            item {
+                DonutBreakdownChartCard(
+                    title = "Expense Category Breakdown",
+                    slices = snapshot.expenseByCategoryChart
+                )
+            }
+            item {
+                DonutBreakdownChartCard(
+                    title = "Account Balance Distribution",
+                    slices = snapshot.accountDistributionChart
+                )
+            }
+            item {
+                SimpleBarChartCard(
+                    title = "Debt Overview (Remaining by Person)",
+                    slices = snapshot.debtOverviewChart,
+                    barColor = EmeraldPrimary
+                )
+            }
+        }
+
+        item { Spacer(Modifier.height(64.dp)) }
+    }
+}
+
+@Composable
+fun CategoriesScreen(
+    strings: AppStrings,
+    categories: List<CategoryEntity>,
+    onBack: () -> Unit,
+    onCreateCategory: (String, String, CategoryType) -> Unit,
+    onUpdateCategory: (Long, String, String) -> Unit,
+    onDeleteCategory: (Long) -> Unit
+) {
+    var showAdd by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+    var selectedType by remember { mutableStateOf(CategoryType.EXPENSE) }
+
+    Scaffold(
+        topBar = {
+            HisabTopBar(strings.categoriesTitle, onBack = onBack) {
+                IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, contentDescription = "Add category") }
+            }
+        }
+    ) { pad ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = selectedType == CategoryType.EXPENSE, onClick = { selectedType = CategoryType.EXPENSE }, label = { Text("Expense") })
+                    FilterChip(selected = selectedType == CategoryType.INCOME, onClick = { selectedType = CategoryType.INCOME }, label = { Text("Income") })
+                }
+            }
+            items(categories.filter { it.type == selectedType }, key = { it.id }) { cat ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(cat.name, style = MaterialTheme.typography.titleMedium)
+                            Text("${cat.nameBn} • ${if (cat.isDefault) "Default" else "Custom"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!cat.isDefault) {
+                            Row {
+                                IconButton(onClick = { editTarget = cat }) { Icon(Icons.Default.Edit, contentDescription = strings.edit) }
+                                IconButton(onClick = { onDeleteCategory(cat.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = ExpenseRed) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd || editTarget != null) {
+        val editing = editTarget
+        var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
+        var nameBn by remember(editing) { mutableStateOf(editing?.nameBn ?: "") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false; editTarget = null },
+            title = { Text(if (editing == null) "Add Category" else "Edit Category") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (English)") }, singleLine = true)
+                    OutlinedTextField(value = nameBn, onValueChange = { nameBn = it }, label = { Text("Name (বাংলা)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (editing == null) onCreateCategory(name, nameBn, selectedType) else onUpdateCategory(editing.id, name, nameBn)
+                    showAdd = false; editTarget = null
+                }) { Text(strings.save) }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false; editTarget = null }) { Text(strings.cancel) } }
+        )
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    strings: AppStrings,
+    prefsState: UserPrefsState,
+    integrityReport: IntegrityReport?,
+    auditLogs: List<AuditLogEntity>,
+    onBack: () -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onThemeChange: (ThemeMode) -> Unit,
+    onSetPin: (String) -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onVerifyIntegrity: () -> Unit,
+    onOpenCategories: () -> Unit,
+    onOpenBackupRestore: () -> Unit
+) {
+    var showPinDialog by remember { mutableStateOf(false) }
+
+    Scaffold(topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) }) { pad ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(strings.languageLabel, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = prefsState.language == AppLanguage.EN, onClick = { onLanguageChange(AppLanguage.EN) }, label = { Text("English") })
+                    FilterChip(selected = prefsState.language == AppLanguage.BN, onClick = { onLanguageChange(AppLanguage.BN) }, label = { Text("বাংলা") })
+                }
+            }
+            item {
+                Text(strings.themeLabel, style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = prefsState.themeMode == ThemeMode.LIGHT, onClick = { onThemeChange(ThemeMode.LIGHT) }, label = { Text("Light") })
+                    FilterChip(selected = prefsState.themeMode == ThemeMode.DARK, onClick = { onThemeChange(ThemeMode.DARK) }, label = { Text("Dark") })
+                    FilterChip(selected = prefsState.themeMode == ThemeMode.SYSTEM, onClick = { onThemeChange(ThemeMode.SYSTEM) }, label = { Text("System") })
+                }
+            }
+            item {
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text(strings.securityPinLabel, style = MaterialTheme.typography.titleMedium)
+                                Text(if (prefsState.pinHash.isEmpty()) "Not configured" else "Enabled", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { showPinDialog = true }) { Text(if (prefsState.pinHash.isEmpty()) "Set PIN" else "Change") }
+                                if (prefsState.pinHash.isNotEmpty()) {
+                                    TextButton(onClick = { onSetPin("") }) { Text("Clear") }
+                                }
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(strings.biometricLabel, style = MaterialTheme.typography.titleMedium)
+                            Switch(
+                                checked = prefsState.biometricEnabled,
+                                onCheckedChange = onToggleBiometric,
+                                enabled = prefsState.pinHash.isNotEmpty()
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenCategories, modifier = Modifier.weight(1f)) { Text(strings.categoriesTitle) }
+                    OutlinedButton(onClick = onOpenBackupRestore, modifier = Modifier.weight(1f)) { Text(strings.backupRestoreTitle) }
+                }
+            }
+            item {
+                Button(onClick = onVerifyIntegrity, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.VerifiedUser, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.verifyIntegrity)
+                }
+                if (integrityReport != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Balanced: ${integrityReport.isBalanced} • Debits: ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • Credits: ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)} • Entries: ${integrityReport.totalLedgerEntries}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (integrityReport.isBalanced) EmeraldDeep else ExpenseRed
+                    )
+                }
+            }
+            item {
+                Text("Recent Audit Trail", style = MaterialTheme.typography.titleMedium)
+            }
+            items(auditLogs.take(15), key = { it.id }) { log ->
+                Text("• [${log.action}] ${log.summary}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    if (showPinDialog) {
+        var newPin by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text("Set 4-6 Digit PIN") },
+            text = {
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    label = { Text(strings.enterPin) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = newPin.length >= 4,
+                    onClick = { onSetPin(newPin); showPinDialog = false }
+                ) { Text(strings.save) }
+            },
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text(strings.cancel) } }
+        )
+    }
+}
+
+@Composable
+fun BackupRestoreScreen(
+    strings: AppStrings,
+    onBack: () -> Unit,
+    onExportBackup: (android.net.Uri) -> Unit,
+    onRestoreBackup: (android.net.Uri) -> Unit
+) {
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) onExportBackup(uri)
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onRestoreBackup(uri)
+    }
+
+    Scaffold(topBar = { HisabTopBar(strings.backupRestoreTitle, onBack = onBack) }) { pad ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(pad).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("100% Offline SAF Backup", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                    Text(
+                        "Export your entire SQLite ledger (Accounts, Categories, People, Loan Funds, Transactions, Double-Entry Ledger, Planned Items, Audit Logs) to a portable JSON file anywhere on your phone, SD card, or Google Drive.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Before restoring, My Hisab verifies debit == credit balance integrity so corrupted files never overwrite your data.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Button(
+                onClick = { exportLauncher.launch("my-hisab-backup-${MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka())}.json") },
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Icon(Icons.Default.Download, null)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.exportBackupJson)
+            }
+
+            OutlinedButton(
+                onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Icon(Icons.Default.Restore, null)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.restoreBackupJson)
+            }
+        }
+    }
+}

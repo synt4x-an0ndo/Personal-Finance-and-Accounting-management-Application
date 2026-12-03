@@ -1,0 +1,533 @@
+package com.myhisab.app.ui.screens
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.myhisab.app.data.local.entity.AccountEntity
+import com.myhisab.app.data.local.entity.CategoryEntity
+import com.myhisab.app.data.local.entity.PersonEntity
+import com.myhisab.app.data.local.entity.TransactionEntity
+import com.myhisab.app.domain.engine.AccountSummary
+import com.myhisab.app.domain.engine.FundSummary
+import com.myhisab.app.domain.engine.MoneyAndDate
+import com.myhisab.app.domain.engine.TransactionRequest
+import com.myhisab.app.domain.model.AppLanguage
+import com.myhisab.app.domain.model.CategoryType
+import com.myhisab.app.domain.model.TransactionType
+import com.myhisab.app.ui.components.HisabTopBar
+import com.myhisab.app.ui.components.TransactionRowCard
+import com.myhisab.app.ui.i18n.AppStrings
+import com.myhisab.app.ui.theme.EmeraldDeep
+
+@Composable
+fun AddTransactionHubScreen(
+    strings: AppStrings,
+    onBack: () -> Unit,
+    onSelectType: (TransactionType) -> Unit
+) {
+    val options = listOf(
+        Triple(TransactionType.INCOME, strings.addIncome, "Freelancing, salary, business or tuition"),
+        Triple(TransactionType.EXPENSE, strings.addExpense, "Daily spending, bills, subscriptions (optional loan fund)"),
+        Triple(TransactionType.ACCOUNT_TRANSFER, strings.transferMoney, "Move funds between Cash, Bank, bKash, Nagad"),
+        Triple(TransactionType.BORROWED, strings.borrowMoney, "Receive borrowed money & auto-create a tracked Loan Fund"),
+        Triple(TransactionType.LENT, strings.lendMoney, "Lend money to someone & track receivable"),
+        Triple(TransactionType.DEBT_REPAYMENT, "Debt Repayment", "Pay back money you owe to a lender"),
+        Triple(TransactionType.RECEIVABLE_COLLECTION, "Collect Receivable", "Receive repayment for money you lent"),
+        Triple(TransactionType.SAVINGS_ALLOCATION, "Savings Allocation", "Transfer or earmark money into Savings"),
+        Triple(TransactionType.OTHER_DEPOSIT, "Other Deposit / Equity", "Non-income personal capital addition")
+    )
+
+    Scaffold(topBar = { HisabTopBar("Record Entry", onBack = onBack) }) { pad ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(options) { (type, title, desc) ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onSelectType(type) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                        Spacer(Modifier.height(2.dp))
+                        Text(desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TransactionFormScreen(
+    strings: AppStrings,
+    language: AppLanguage,
+    initialType: TransactionType,
+    editingTransaction: TransactionEntity? = null,
+    accounts: List<AccountSummary>,
+    categories: List<CategoryEntity>,
+    funds: List<FundSummary>,
+    people: List<PersonEntity>,
+    initialPersonName: String = "",
+    onBack: () -> Unit,
+    onSubmit: (TransactionRequest) -> Unit
+) {
+    val context = LocalContext.current
+    val txType = editingTransaction?.type ?: initialType
+
+    var amount by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.let { MoneyAndDate.poishaToInputString(it.amountPoisha) } ?: "")
+    }
+    var dateText by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.dateDdMmYyyy ?: MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka()))
+    }
+    var description by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.description ?: "")
+    }
+    var notes by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.notes ?: "")
+    }
+    var incomeSource by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.incomeSource ?: "")
+    }
+    var attachmentUri by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.attachmentUri ?: "")
+    }
+
+    val defaultAccId = accounts.firstOrNull { it.account.isDefault }?.account?.id ?: accounts.firstOrNull()?.account?.id
+    var accountId by remember(editingTransaction, accounts) {
+        mutableStateOf(editingTransaction?.accountId ?: defaultAccId)
+    }
+    var fromAccountId by remember(editingTransaction, accounts) {
+        mutableStateOf(editingTransaction?.fromAccountId ?: defaultAccId)
+    }
+    var toAccountId by remember(editingTransaction, accounts) {
+        mutableStateOf(
+            editingTransaction?.toAccountId
+                ?: accounts.firstOrNull { it.account.id != defaultAccId }?.account?.id
+                ?: defaultAccId
+        )
+    }
+
+    val relevantCategories = remember(txType, categories) {
+        when (txType) {
+            TransactionType.INCOME -> categories.filter { it.type == CategoryType.INCOME }
+            TransactionType.EXPENSE -> categories.filter { it.type == CategoryType.EXPENSE }
+            else -> emptyList()
+        }
+    }
+    var categoryId by remember(editingTransaction, relevantCategories) {
+        mutableStateOf(editingTransaction?.categoryId ?: relevantCategories.firstOrNull()?.id)
+    }
+
+    var personName by remember(editingTransaction, initialPersonName) {
+        val fromTx = editingTransaction?.personId?.let { pid -> people.firstOrNull { it.id == pid }?.name }
+        mutableStateOf(fromTx ?: initialPersonName)
+    }
+    var selectedFundId by remember(editingTransaction) { mutableStateOf(editingTransaction?.fundId) }
+    var fundName by remember(editingTransaction, funds) {
+        val fName = editingTransaction?.fundId?.let { fid -> funds.firstOrNull { it.fund.id == fid }?.fund?.name } ?: ""
+        mutableStateOf(fName)
+    }
+
+    val title = when (txType) {
+        TransactionType.INCOME -> if (editingTransaction != null) "Edit Income" else strings.addIncome
+        TransactionType.EXPENSE -> if (editingTransaction != null) "Edit Expense" else strings.addExpense
+        TransactionType.ACCOUNT_TRANSFER -> strings.transferMoney
+        TransactionType.BORROWED -> strings.borrowMoney
+        TransactionType.LENT -> strings.lendMoney
+        TransactionType.DEBT_REPAYMENT -> "Debt Repayment"
+        TransactionType.RECEIVABLE_COLLECTION -> "Collect Receivable"
+        TransactionType.SAVINGS_ALLOCATION -> "Savings Allocation"
+        TransactionType.OTHER_DEPOSIT -> "Other Deposit"
+        else -> "Transaction"
+    }
+
+    Scaffold(topBar = { HisabTopBar(title, onBack = onBack) }) { pad ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it },
+                label = { Text(strings.amount) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = dateText,
+                onValueChange = { dateText = it },
+                label = { Text(strings.dateDdMmYyyy) },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val d = runCatching { MoneyAndDate.parseDateDdMmYyyy(dateText) }.getOrElse { MoneyAndDate.todayDhaka() }
+                        DatePickerDialog(context, { _, y, m, day ->
+                            dateText = String.format("%02d-%02d-%04d", day, m + 1, y)
+                        }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+                    }) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = "Pick date")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text(strings.description) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (txType == TransactionType.ACCOUNT_TRANSFER || txType == TransactionType.SAVINGS_ALLOCATION) {
+                AccountDropdown(
+                    label = strings.fromAccount,
+                    accounts = accounts,
+                    selectedId = fromAccountId,
+                    onSelect = { fromAccountId = it }
+                )
+                AccountDropdown(
+                    label = strings.toAccount,
+                    accounts = accounts,
+                    selectedId = toAccountId,
+                    onSelect = { toAccountId = it }
+                )
+            } else {
+                AccountDropdown(
+                    label = strings.account,
+                    accounts = accounts,
+                    selectedId = accountId,
+                    onSelect = { accountId = it }
+                )
+            }
+
+            if (relevantCategories.isNotEmpty()) {
+                var expanded by remember { mutableStateOf(false) }
+                val selectedCat = relevantCategories.firstOrNull { it.id == categoryId }
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                    OutlinedTextField(
+                        value = selectedCat?.let { if (language == AppLanguage.BN) it.nameBn else it.name } ?: "",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(strings.category) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        relevantCategories.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(if (language == AppLanguage.BN) cat.nameBn else cat.name) },
+                                onClick = { categoryId = cat.id; expanded = false }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (txType == TransactionType.INCOME) {
+                OutlinedTextField(
+                    value = incomeSource,
+                    onValueChange = { incomeSource = it },
+                    label = { Text("Income Source / Client (Optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (txType in setOf(TransactionType.BORROWED, TransactionType.LENT, TransactionType.DEBT_REPAYMENT, TransactionType.RECEIVABLE_COLLECTION)) {
+                OutlinedTextField(
+                    value = personName,
+                    onValueChange = { personName = it },
+                    label = { Text(strings.personName) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (people.isNotEmpty()) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        people.forEach { p ->
+                            FilterChip(selected = personName.equals(p.name, true), onClick = { personName = p.name }, label = { Text(p.name) })
+                        }
+                    }
+                }
+            }
+
+            if (txType == TransactionType.BORROWED) {
+                OutlinedTextField(
+                    value = fundName,
+                    onValueChange = { fundName = it },
+                    label = { Text(strings.fundName) },
+                    placeholder = { Text("e.g. Jasmine Loan Fund") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if ((txType == TransactionType.EXPENSE || txType == TransactionType.DEBT_REPAYMENT) && funds.isNotEmpty()) {
+                var fExpanded by remember { mutableStateOf(false) }
+                val chosenFund = funds.firstOrNull { it.fund.id == selectedFundId }
+                ExposedDropdownMenuBox(expanded = fExpanded, onExpandedChange = { fExpanded = !fExpanded }) {
+                    OutlinedTextField(
+                        value = chosenFund?.let { "${it.fund.name} (${MoneyAndDate.formatPoisha(it.remainingPoisha)} left)" } ?: "General Account Balance (No Fund)",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(strings.optionalFund) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(fExpanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = fExpanded, onDismissRequest = { fExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("General Account Balance (No Fund)") },
+                            onClick = { selectedFundId = null; fundName = ""; fExpanded = false }
+                        )
+                        funds.filter { it.remainingPoisha > 0L }.forEach { f ->
+                            DropdownMenuItem(
+                                text = { Text("${f.fund.name} (${MoneyAndDate.formatPoisha(f.remainingPoisha)} left)") },
+                                onClick = { selectedFundId = f.fund.id; fundName = f.fund.name; fExpanded = false }
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text(strings.notes) },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = attachmentUri,
+                onValueChange = { attachmentUri = it },
+                label = { Text("Receipt Reference / Note (Optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = {
+                    val autoFund = if (txType == TransactionType.BORROWED && fundName.isBlank() && personName.isNotBlank()) {
+                        "${personName.trim()} Loan Fund"
+                    } else fundName
+                    onSubmit(
+                        TransactionRequest(
+                            id = editingTransaction?.id,
+                            type = txType,
+                            amountText = amount,
+                            dateDdMmYyyy = dateText,
+                            description = description.ifBlank { title },
+                            accountId = accountId,
+                            fromAccountId = fromAccountId,
+                            toAccountId = toAccountId,
+                            categoryId = categoryId,
+                            personName = personName,
+                            fundName = autoFund,
+                            fundId = selectedFundId,
+                            incomeSource = incomeSource,
+                            notes = notes,
+                            attachmentUri = attachmentUri
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep)
+            ) {
+                Text(strings.save, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountDropdown(
+    label: String,
+    accounts: List<AccountSummary>,
+    selectedId: Long?,
+    onSelect: (Long) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = accounts.firstOrNull { it.account.id == selectedId }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+        OutlinedTextField(
+            value = selected?.let { "${it.account.name} (${MoneyAndDate.formatPoisha(it.currentBalancePoisha)})" } ?: "",
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            accounts.forEach { acc ->
+                DropdownMenuItem(
+                    text = { Text("${acc.account.name} — ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)}") },
+                    onClick = { onSelect(acc.account.id); expanded = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TransactionsScreen(
+    strings: AppStrings,
+    transactions: List<TransactionEntity>,
+    accounts: List<AccountEntity>,
+    categories: List<CategoryEntity>,
+    people: List<PersonEntity>,
+    onEditTransaction: (TransactionEntity) -> Unit,
+    onDeleteTransaction: (Long) -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf<TransactionType?>(null) }
+    var deleteCandidate by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    val accMap = accounts.associateBy { it.id }
+    val catMap = categories.associateBy { it.id }
+    val personMap = people.associateBy { it.id }
+
+    val filtered = remember(transactions, searchQuery, selectedType) {
+        transactions.filter { tx ->
+            val typeOk = selectedType == null || tx.type == selectedType
+            val q = searchQuery.trim().lowercase()
+            val queryOk = q.isEmpty() ||
+                tx.description.lowercase().contains(q) ||
+                tx.notes.lowercase().contains(q) ||
+                tx.dateDdMmYyyy.contains(q) ||
+                (catMap[tx.categoryId]?.name?.lowercase()?.contains(q) == true) ||
+                (personMap[tx.personId]?.name?.lowercase()?.contains(q) == true)
+            typeOk && queryOk
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(strings.tabTransactions, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(strings.searchTransactions) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = selectedType == null, onClick = { selectedType = null }, label = { Text("All") })
+            listOf(
+                TransactionType.INCOME to "Income",
+                TransactionType.EXPENSE to "Expense",
+                TransactionType.BORROWED to "Borrowed",
+                TransactionType.LENT to "Lent",
+                TransactionType.DEBT_REPAYMENT to "Repaid",
+                TransactionType.ACCOUNT_TRANSFER to "Transfer"
+            ).forEach { (type, label) ->
+                FilterChip(selected = selectedType == type, onClick = { selectedType = type }, label = { Text(label) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 72.dp)
+        ) {
+            if (filtered.isEmpty()) {
+                item { Text(strings.emptyTransactions, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } else {
+                items(filtered, key = { it.id }) { tx ->
+                    TransactionRowCard(
+                        tx = tx,
+                        accounts = accMap,
+                        categories = catMap,
+                        people = personMap,
+                        onEdit = { onEditTransaction(tx) },
+                        onDelete = { deleteCandidate = tx }
+                    )
+                }
+            }
+        }
+    }
+
+    deleteCandidate?.let { tx ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text(strings.delete) },
+            text = { Text(strings.confirmDelete) },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteTransaction(tx.id)
+                    deleteCandidate = null
+                }) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCandidate = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+}

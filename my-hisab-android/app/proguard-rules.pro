@@ -1,0 +1,3 @@
+-keep class com.myhisab.app.data.local.** { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-dontwarn org.json.**

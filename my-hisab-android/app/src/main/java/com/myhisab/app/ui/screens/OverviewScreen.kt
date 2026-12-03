@@ -1,0 +1,375 @@
+package com.myhisab.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.myhisab.app.data.local.entity.AccountEntity
+import com.myhisab.app.data.local.entity.CategoryEntity
+import com.myhisab.app.data.local.entity.PersonEntity
+import com.myhisab.app.data.local.entity.PlannedItemEntity
+import com.myhisab.app.data.local.entity.TransactionEntity
+import com.myhisab.app.domain.engine.DashboardSnapshot
+import com.myhisab.app.domain.engine.MoneyAndDate
+import com.myhisab.app.domain.model.AppLanguage
+import com.myhisab.app.domain.model.PlannedItemType
+import com.myhisab.app.domain.model.PlannedStatus
+import com.myhisab.app.domain.model.TransactionType
+import com.myhisab.app.ui.components.MetricCard
+import com.myhisab.app.ui.components.TransactionRowCard
+import com.myhisab.app.ui.i18n.AppStrings
+import com.myhisab.app.ui.theme.DebtAmber
+import com.myhisab.app.ui.theme.EmeraldDeep
+import com.myhisab.app.ui.theme.EmeraldPrimary
+import com.myhisab.app.ui.theme.ExpenseRed
+
+@Composable
+fun OverviewScreen(
+    strings: AppStrings,
+    language: AppLanguage,
+    snapshot: DashboardSnapshot?,
+    recentTransactions: List<TransactionEntity>,
+    categories: List<CategoryEntity>,
+    people: List<PersonEntity>,
+    onNavigateForm: (TransactionType) -> Unit,
+    onNavigateFunds: () -> Unit,
+    onNavigateTransactions: () -> Unit,
+    onNavigateCategories: () -> Unit,
+    onNavigateBackup: () -> Unit,
+    onNavigateSettings: () -> Unit,
+    onEditTransaction: (TransactionEntity) -> Unit,
+    onDeleteTransaction: (Long) -> Unit,
+    onExecutePlannedItem: (PlannedItemEntity, Long) -> Unit
+) {
+    val snap = snapshot ?: return
+    val accountsMap = snap.accounts.associate { it.account.id to it.account }
+    val catsMap = categories.associateBy { it.id }
+    val peopleMap = people.associateBy { it.id }
+
+    var pendingExecuteItem by remember { mutableStateOf<PlannedItemEntity?>(null) }
+    var pendingDeleteTx by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(strings.appName, style = MaterialTheme.typography.titleLarge, color = EmeraldDeep)
+                    Text("BDT (৳) • Asia/Dhaka", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row {
+                    IconButton(onClick = onNavigateCategories) { Icon(Icons.Default.Category, contentDescription = strings.categoriesTitle) }
+                    IconButton(onClick = onNavigateBackup) { Icon(Icons.Default.Backup, contentDescription = strings.backupRestoreTitle) }
+                    IconButton(onClick = onNavigateSettings) { Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle) }
+                }
+            }
+        }
+
+        // Primary Hero Balance Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldPrimary)))
+                        .padding(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(strings.totalAvailableBalance, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                        Text(
+                            MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text(strings.cashBalance, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+                                Text(MoneyAndDate.formatPoisha(snap.cashBalancePoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column {
+                                Text(strings.bankBalance, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+                                Text(MoneyAndDate.formatPoisha(snap.bankBalancePoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(strings.netWorth, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+                                Text(MoneyAndDate.formatPoisha(snap.netWorthPoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Actions Strip
+        item {
+            Text(strings.quickActions, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssistChip(onClick = { onNavigateForm(TransactionType.INCOME) }, label = { Text(strings.addIncome) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.EXPENSE) }, label = { Text(strings.addExpense) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.ACCOUNT_TRANSFER) }, label = { Text(strings.transferMoney) }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null, Modifier.size(16.dp)) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.BORROWED) }, label = { Text(strings.borrowMoney) }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.LENT) }, label = { Text(strings.lendMoney) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.DEBT_REPAYMENT) }, label = { Text(strings.repayDebt) })
+                AssistChip(onClick = onNavigateFunds, label = { Text(strings.manageFunds) }, leadingIcon = { Icon(Icons.Default.Savings, null, Modifier.size(16.dp)) })
+            }
+        }
+
+        // All Remaining Dashboard Metrics (11 total metrics covered across hero + 2x4 grid)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricCard(strings.totalIncome, snap.totalIncomePoisha, Modifier.weight(1f), EmeraldDeep)
+                    MetricCard(strings.totalExpenses, snap.totalExpensesPoisha, Modifier.weight(1f), ExpenseRed)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricCard(strings.totalBorrowed, snap.totalBorrowedPoisha, Modifier.weight(1f), DebtAmber)
+                    MetricCard(strings.totalLent, snap.totalLentPoisha, Modifier.weight(1f), EmeraldPrimary)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricCard(strings.outstandingDebt, snap.outstandingDebtPoisha, Modifier.weight(1f), ExpenseRed)
+                    MetricCard(strings.outstandingReceivables, snap.outstandingReceivablesPoisha, Modifier.weight(1f), EmeraldDeep)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricCard(
+                        strings.thisMonthSavings,
+                        snap.thisMonthSavingsPoisha,
+                        Modifier.weight(1f),
+                        if (snap.thisMonthSavingsPoisha >= 0) EmeraldDeep else ExpenseRed
+                    )
+                    MetricCard(strings.netWorth, snap.netWorthPoisha, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Living Budget tracker if present
+        if (snap.livingBudgetTotalPoisha > 0L) {
+            item {
+                val ratio = (snap.livingBudgetSpentPoisha.toFloat() / snap.livingBudgetTotalPoisha.toFloat()).coerceIn(0f, 1f)
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(strings.livingBudget, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${MoneyAndDate.formatPoisha(snap.livingBudgetSpentPoisha)} / ${MoneyAndDate.formatPoisha(snap.livingBudgetTotalPoisha)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldDeep
+                            )
+                        }
+                        LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(8.dp))
+                    }
+                }
+            }
+        }
+
+        // Funds summary card if any exist
+        if (snap.funds.isNotEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth().clickable { onNavigateFunds() }
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(strings.fundsTitle, style = MaterialTheme.typography.titleMedium)
+                            Text(strings.viewAll, color = EmeraldDeep, style = MaterialTheme.typography.labelMedium)
+                        }
+                        snap.funds.forEach { f ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(f.fund.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${MoneyAndDate.formatPoisha(f.remainingPoisha)} left / ${MoneyAndDate.formatPoisha(f.originalAmountPoisha)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldDeep
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pending Planned Items
+        val pendingItems = snap.plannedItems.filter { it.itemType != PlannedItemType.LIVING_BUDGET && it.status == PlannedStatus.PENDING }
+        if (pendingItems.isNotEmpty()) {
+            item {
+                Text(strings.plannedAndOpening, style = MaterialTheme.typography.titleMedium)
+            }
+            items(pendingItems, key = { it.id }) { item ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (language == AppLanguage.BN) item.titleBn else item.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${MoneyAndDate.formatPoisha(item.amountPoisha)} • ${item.notes}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { pendingExecuteItem = item }) {
+                            Text(strings.executeNow)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recent Transactions
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(strings.recentTransactions, style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = onNavigateTransactions) { Text(strings.viewAll) }
+            }
+        }
+        if (recentTransactions.isEmpty()) {
+            item {
+                Text(strings.emptyTransactions, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        } else {
+            items(recentTransactions.take(6), key = { it.id }) { tx ->
+                TransactionRowCard(
+                    tx = tx,
+                    accounts = accountsMap,
+                    categories = catsMap,
+                    people = peopleMap,
+                    onEdit = { onEditTransaction(tx) },
+                    onDelete = { pendingDeleteTx = tx }
+                )
+            }
+        }
+        item { Spacer(Modifier.height(64.dp)) }
+    }
+
+    pendingExecuteItem?.let { item ->
+        val accountList = snap.accounts.map { it.account }
+        var chosenAccount by remember(item) { mutableStateOf(accountList.firstOrNull { it.isDefault } ?: accountList.firstOrNull()) }
+        AlertDialog(
+            onDismissRequest = { pendingExecuteItem = null },
+            title = { Text(item.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Amount: ${MoneyAndDate.formatPoisha(item.amountPoisha)}")
+                    Text("Select account to record this today:")
+                    accountList.forEach { acc ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { chosenAccount = acc }
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(acc.name, fontWeight = if (chosenAccount?.id == acc.id) FontWeight.Bold else FontWeight.Normal)
+                            if (chosenAccount?.id == acc.id) Text("Selected", color = EmeraldDeep)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val acc = chosenAccount
+                    if (acc != null) onExecutePlannedItem(item, acc.id)
+                    pendingExecuteItem = null
+                }) { Text(strings.executeNow) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingExecuteItem = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    pendingDeleteTx?.let { tx ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTx = null },
+            title = { Text(strings.delete) },
+            text = { Text(strings.confirmDelete) },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteTransaction(tx.id)
+                    pendingDeleteTx = null
+                }) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteTx = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+}

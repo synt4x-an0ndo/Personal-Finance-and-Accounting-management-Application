@@ -1,0 +1,439 @@
+package com.myhisab.app
+
+import com.myhisab.app.data.backup.BackupPayload
+import com.myhisab.app.data.backup.BackupSerializer
+import com.myhisab.app.data.local.entity.AccountEntity
+import com.myhisab.app.data.local.entity.AuditLogEntity
+import com.myhisab.app.data.local.entity.CategoryEntity
+import com.myhisab.app.data.local.entity.FundEntity
+import com.myhisab.app.data.local.entity.FundMovementEntity
+import com.myhisab.app.data.local.entity.LedgerEntryEntity
+import com.myhisab.app.data.local.entity.PersonEntity
+import com.myhisab.app.data.local.entity.PlannedItemEntity
+import com.myhisab.app.data.local.entity.TransactionEntity
+import com.myhisab.app.domain.engine.AccountingEngine
+import com.myhisab.app.domain.engine.LedgerStore
+import com.myhisab.app.domain.engine.MoneyAndDate
+import com.myhisab.app.domain.engine.TransactionRequest
+import com.myhisab.app.domain.model.AccountType
+import com.myhisab.app.domain.model.CategoryType
+import com.myhisab.app.domain.model.TransactionType
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+private class InMemoryLedgerStore : LedgerStore {
+    private var nextId = 1L
+    private fun genId() = nextId++
+
+    val accounts = mutableListOf<AccountEntity>()
+    val categories = mutableListOf<CategoryEntity>()
+    val people = mutableListOf<PersonEntity>()
+    val funds = mutableListOf<FundEntity>()
+    val transactions = mutableListOf<TransactionEntity>()
+    val ledgerEntries = mutableListOf<LedgerEntryEntity>()
+    val fundMovements = mutableListOf<FundMovementEntity>()
+    val plannedItems = mutableListOf<PlannedItemEntity>()
+    val auditLogs = mutableListOf<AuditLogEntity>()
+
+    override suspend fun getAccounts() = accounts.toList()
+    override suspend fun getCategories() = categories.toList()
+    override suspend fun getPeople() = people.toList()
+    override suspend fun getFunds() = funds.toList()
+    override suspend fun getTransactions() = transactions.toList()
+    override suspend fun getLedgerEntries() = ledgerEntries.toList()
+    override suspend fun getFundMovements() = fundMovements.toList()
+    override suspend fun getPlannedItems() = plannedItems.toList()
+    override suspend fun getAuditLogs() = auditLogs.toList()
+
+    override suspend fun insertAccount(account: AccountEntity): Long {
+        val id = if (account.id > 0) account.id else genId()
+        accounts += account.copy(id = id)
+        return id
+    }
+
+    override suspend fun updateAccount(account: AccountEntity) {
+        val idx = accounts.indexOfFirst { it.id == account.id }
+        if (idx >= 0) accounts[idx] = account
+    }
+
+    override suspend fun deleteAccount(id: Long) {
+        accounts.removeAll { it.id == id }
+    }
+
+    override suspend fun insertCategory(category: CategoryEntity): Long {
+        val id = if (category.id > 0) category.id else genId()
+        categories += category.copy(id = id)
+        return id
+    }
+
+    override suspend fun updateCategory(category: CategoryEntity) {
+        val idx = categories.indexOfFirst { it.id == category.id }
+        if (idx >= 0) categories[idx] = category
+    }
+
+    override suspend fun deleteCategory(id: Long) {
+        categories.removeAll { it.id == id }
+    }
+
+    override suspend fun insertPerson(person: PersonEntity): Long {
+        val id = if (person.id > 0) person.id else genId()
+        people += person.copy(id = id)
+        return id
+    }
+
+    override suspend fun insertFund(fund: FundEntity): Long {
+        val id = if (fund.id > 0) fund.id else genId()
+        funds += fund.copy(id = id)
+        return id
+    }
+
+    override suspend fun insertTransaction(transaction: TransactionEntity): Long {
+        val id = if (transaction.id > 0) transaction.id else genId()
+        transactions += transaction.copy(id = id)
+        return id
+    }
+
+    override suspend fun updateTransaction(transaction: TransactionEntity) {
+        val idx = transactions.indexOfFirst { it.id == transaction.id }
+        if (idx >= 0) transactions[idx] = transaction
+    }
+
+    override suspend fun deleteTransaction(id: Long) {
+        transactions.removeAll { it.id == id }
+    }
+
+    override suspend fun insertLedgerEntries(entries: List<LedgerEntryEntity>) {
+        entries.forEach { e ->
+            val id = if (e.id > 0) e.id else genId()
+            ledgerEntries += e.copy(id = id)
+        }
+    }
+
+    override suspend fun deleteLedgerEntriesForTransaction(transactionId: Long) {
+        ledgerEntries.removeAll { it.transactionId == transactionId }
+    }
+
+    override suspend fun insertFundMovement(movement: FundMovementEntity): Long {
+        val id = if (movement.id > 0) movement.id else genId()
+        fundMovements += movement.copy(id = id)
+        return id
+    }
+
+    override suspend fun deleteFundMovementsForTransaction(transactionId: Long) {
+        fundMovements.removeAll { it.transactionId == transactionId }
+    }
+
+    override suspend fun insertPlannedItem(item: PlannedItemEntity): Long {
+        val id = if (item.id > 0) item.id else genId()
+        plannedItems += item.copy(id = id)
+        return id
+    }
+
+    override suspend fun updatePlannedItem(item: PlannedItemEntity) {
+        val idx = plannedItems.indexOfFirst { it.id == item.id }
+        if (idx >= 0) plannedItems[idx] = item
+    }
+
+    override suspend fun deletePlannedItem(id: Long) {
+        plannedItems.removeAll { it.id == id }
+    }
+
+    override suspend fun insertAuditLog(log: AuditLogEntity): Long {
+        val id = if (log.id > 0) log.id else genId()
+        auditLogs += log.copy(id = id)
+        return id
+    }
+}
+
+class AccountingEngineTest {
+    private val engine = AccountingEngine()
+    private val decDate = LocalDate.of(2026, 12, 3)
+
+    @Test
+    fun test01_openingBalancesAndDebtsDec2026() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.initializeUserOpeningDataDec2026(store)
+
+        val snap = engine.computeDashboard(store, decDate)
+        assertEquals(1_900_000L, snap.bankBalancePoisha) // ৳19,000.00
+        assertEquals(0L, snap.cashBalancePoisha)
+        assertEquals(1_900_000L, snap.totalAvailableBalancePoisha)
+        assertEquals(0L, snap.totalIncomePoisha) // Opening is NOT income
+        assertEquals(0L, snap.totalExpensesPoisha)
+        assertEquals(0L, snap.totalBorrowedPoisha) // Pre-existing opening debt is separate
+        assertEquals(850_000L, snap.outstandingDebtPoisha) // 7,500 + 1,000 = ৳8,500.00
+        assertEquals(1_050_000L, snap.netWorthPoisha) // 19,000 - 8,500 = ৳10,500.00
+
+        val integrity = engine.verifyIntegrity(store)
+        assertTrue(integrity.isBalanced)
+    }
+
+    @Test
+    fun test02_to_09_fullDoubleEntryFlowWithJasmineLoanFund() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.initializeUserOpeningDataDec2026(store)
+
+        val cashId = store.accounts.first { it.type == AccountType.CASH }.id
+        val bankId = store.accounts.first { it.type == AccountType.BANK }.id
+        val freelanceCat = store.categories.first { it.type == CategoryType.INCOME && it.name == "Freelancing" }.id
+        val foodCat = store.categories.first { it.type == CategoryType.EXPENSE && it.name == "Food" }.id
+        val aiCat = store.categories.first { it.type == CategoryType.EXPENSE && it.name == "AI Tools" }.id
+
+        // 2. Income: ৳12,000 into Bank
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.INCOME,
+                amountText = "12000",
+                dateDdMmYyyy = "05-12-2026",
+                description = "Client website milestone",
+                accountId = bankId,
+                categoryId = freelanceCat
+            )
+        )
+
+        // 3. Expense: ৳1,500 Food from Bank
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "1500",
+                dateDdMmYyyy = "06-12-2026",
+                description = "Weekly groceries",
+                accountId = bankId,
+                categoryId = foodCat
+            )
+        )
+
+        // 4. Borrow ৳6,000 from Jasmine into Cash -> creates Jasmine Loan Fund = ৳6,000
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.BORROWED,
+                amountText = "6000",
+                dateDdMmYyyy = "07-12-2026",
+                description = "Loan from Jasmine",
+                accountId = cashId,
+                personName = "Jasmine",
+                fundName = "Jasmine Loan Fund"
+            )
+        )
+
+        var snap = engine.computeDashboard(store, LocalDate.of(2026, 12, 10))
+        assertEquals(600_000L, snap.cashBalancePoisha)
+        assertEquals(2_950_000L, snap.bankBalancePoisha) // 19,000 + 12,000 - 1,500 = 29,500
+        assertEquals(1_200_000L, snap.totalIncomePoisha) // Borrowing NOT counted as income
+        assertEquals(600_000L, snap.totalBorrowedPoisha)
+        assertEquals(1_450_000L, snap.outstandingDebtPoisha) // 8,500 + 6,000 = 14,500
+
+        // 5. Spend ৳3,000 Claude Pro from Jasmine Loan Fund (via Cash)
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "3000",
+                dateDdMmYyyy = "08-12-2026",
+                description = "Claude Pro subscription",
+                accountId = cashId,
+                categoryId = aiCat,
+                fundName = "Jasmine Loan Fund"
+            )
+        )
+
+        snap = engine.computeDashboard(store, LocalDate.of(2026, 12, 10))
+        assertEquals(300_000L, snap.cashBalancePoisha) // Cash reduced by 3,000
+        assertEquals(450_000L, snap.totalExpensesPoisha) // 1,500 + 3,000 = 4,500
+        val jFund = snap.funds.first { it.fund.name == "Jasmine Loan Fund" }
+        assertEquals(300_000L, jFund.remainingPoisha) // Fund remaining = 3,000
+        val jDebt = snap.debts.first { it.person.name == "Jasmine" }
+        assertEquals(600_000L, jDebt.remainingDebtPoisha) // Debt to Jasmine STILL 6,000!
+
+        // 6. Lend ৳2,000 to Rahim from Bank -> Receivable = 2,000, NOT an expense
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.LENT,
+                amountText = "2000",
+                dateDdMmYyyy = "09-12-2026",
+                description = "Lent to Rahim",
+                accountId = bankId,
+                personName = "Rahim"
+            )
+        )
+
+        // 7. Repay ৳2,000 to Jasmine from Bank -> Debt to Jasmine drops to 4,000, NOT an expense
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.DEBT_REPAYMENT,
+                amountText = "2000",
+                dateDdMmYyyy = "10-12-2026",
+                description = "Partial repayment to Jasmine",
+                accountId = bankId,
+                personName = "Jasmine"
+            )
+        )
+
+        // 8. Collect ৳1,500 back from Rahim into Cash -> Receivable drops to 500, NOT income
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.RECEIVABLE_COLLECTION,
+                amountText = "1500",
+                dateDdMmYyyy = "11-12-2026",
+                description = "Rahim returned partial loan",
+                accountId = cashId,
+                personName = "Rahim"
+            )
+        )
+
+        // 9. Transfer ৳5,000 from Bank -> Cash
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.ACCOUNT_TRANSFER,
+                amountText = "5000",
+                dateDdMmYyyy = "12-12-2026",
+                description = "ATM cash withdrawal",
+                fromAccountId = bankId,
+                toAccountId = cashId
+            )
+        )
+
+        snap = engine.computeDashboard(store, LocalDate.of(2026, 12, 12))
+        // Bank: 29,500 - 2,000 - 2,000 - 5,000 = 20,500
+        // Cash: 3,000 + 1,500 + 5,000 = 9,500
+        assertEquals(2_050_000L, snap.bankBalancePoisha)
+        assertEquals(950_000L, snap.cashBalancePoisha)
+        assertEquals(3_000_000L, snap.totalAvailableBalancePoisha)
+        assertEquals(1_200_000L, snap.totalIncomePoisha)
+        assertEquals(450_000L, snap.totalExpensesPoisha)
+        assertEquals(400_000L, snap.debts.first { it.person.name == "Jasmine" }.remainingDebtPoisha)
+        assertEquals(50_000L, snap.debts.first { it.person.name == "Rahim" }.remainingReceivablePoisha)
+        assertEquals(1_250_000L, snap.outstandingDebtPoisha) // 8,500 + 4,000 = 12,500
+        assertEquals(50_000L, snap.outstandingReceivablesPoisha) // 500
+        assertEquals(3_000_000L + 50_000L - 1_250_000L, snap.netWorthPoisha)
+
+        assertTrue(engine.verifyIntegrity(store).isBalanced)
+    }
+
+    @Test
+    fun test10_editDeleteAndGuards() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        val cash = engine.createAccount(store, "Cash", AccountType.CASH, "5000", "01-12-2026")
+        val foodCat = store.categories.first { it.type == CategoryType.EXPENSE && it.name == "Food" }.id
+
+        val exp = engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "1000",
+                dateDdMmYyyy = "05-12-2026",
+                description = "Dinner",
+                accountId = cash.id,
+                categoryId = foodCat
+            )
+        )
+        assertEquals(400_000L, engine.computeDashboard(store, decDate).cashBalancePoisha)
+
+        // Edit expense from 1,000 to 1,500
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                id = exp.id,
+                type = TransactionType.EXPENSE,
+                amountText = "1500",
+                dateDdMmYyyy = "05-12-2026",
+                description = "Dinner edited",
+                accountId = cash.id,
+                categoryId = foodCat
+            )
+        )
+        assertEquals(350_000L, engine.computeDashboard(store, decDate).cashBalancePoisha)
+
+        // Delete expense -> cash returns to 5,000
+        engine.deleteTransaction(store, exp.id)
+        assertEquals(500_000L, engine.computeDashboard(store, decDate).cashBalancePoisha)
+
+        // Overdraft blocked
+        var overdraftBlocked = false
+        try {
+            engine.saveTransaction(
+                store,
+                TransactionRequest(
+                    type = TransactionType.EXPENSE,
+                    amountText = "6000",
+                    dateDdMmYyyy = "05-12-2026",
+                    description = "Too expensive",
+                    accountId = cash.id,
+                    categoryId = foodCat
+                )
+            )
+        } catch (_: IllegalArgumentException) {
+            overdraftBlocked = true
+        }
+        assertTrue(overdraftBlocked)
+        assertTrue(engine.verifyIntegrity(store).isBalanced)
+    }
+
+    @Test
+    fun test11_and_12_reportsAndBackupIntegrity() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.initializeUserOpeningDataDec2026(store)
+        val bankId = store.accounts.first { it.type == AccountType.BANK }.id
+        val freelanceCat = store.categories.first { it.type == CategoryType.INCOME && it.name == "Freelancing" }.id
+
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.INCOME,
+                amountText = "5000",
+                dateDdMmYyyy = "15-12-2026",
+                description = "Dec payout",
+                accountId = bankId,
+                categoryId = freelanceCat
+            )
+        )
+
+        val decReport = engine.computeReport(store, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31))
+        assertEquals(0L, decReport.openingBalancePoisha) // Opening balances happened on 03-12-2026 inside Dec
+        assertEquals(2_400_000L, decReport.closingBalancePoisha) // 19,000 + 5,000 = 24,000
+        assertEquals(500_000L, decReport.totalIncomePoisha)
+
+        val janReport = engine.computeReport(store, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31))
+        assertEquals(2_400_000L, janReport.openingBalancePoisha)
+        assertEquals(2_400_000L, janReport.closingBalancePoisha)
+
+        // Backup roundtrip + corruption guard
+        val payload = BackupPayload(
+            accounts = store.getAccounts(),
+            categories = store.getCategories(),
+            people = store.getPeople(),
+            funds = store.getFunds(),
+            transactions = store.getTransactions(),
+            ledgerEntries = store.getLedgerEntries(),
+            fundMovements = store.getFundMovements(),
+            plannedItems = store.getPlannedItems(),
+            auditLogs = store.getAuditLogs()
+        )
+        val json = BackupSerializer.toJsonString(payload)
+        val restored = BackupSerializer.fromJsonString(json)
+        assertEquals(payload.transactions.size, restored.transactions.size)
+        assertEquals(payload.ledgerEntries.size, restored.ledgerEntries.size)
+
+        // Corrupt a debit value and verify BackupSerializer rejects it
+        val corrupted = json.replaceFirst("\"debitPoisha\": 500000", "\"debitPoisha\": 400000")
+        var rejected = false
+        try {
+            BackupSerializer.fromJsonString(corrupted)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+}
