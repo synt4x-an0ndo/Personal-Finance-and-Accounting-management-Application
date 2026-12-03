@@ -44,6 +44,7 @@ import com.myhisab.app.ui.screens.AccountsScreen
 import com.myhisab.app.ui.screens.AddTransactionHubScreen
 import com.myhisab.app.ui.screens.AppLockScreen
 import com.myhisab.app.ui.screens.BackupRestoreScreen
+import com.myhisab.app.ui.screens.BuildInfoScreen
 import com.myhisab.app.ui.screens.CategoriesScreen
 import com.myhisab.app.ui.screens.DebtDetailsScreen
 import com.myhisab.app.ui.screens.DebtsScreen
@@ -100,9 +101,11 @@ private fun MyHisabRoot(vm: HisabViewModel) {
             return@MyHisabTheme
         }
 
-        if (prefsState.pinHash.isNotEmpty() && !isUnlocked) {
+        val hasLock = prefsState.pinHash.isNotEmpty() || prefsState.biometricEnabled
+        if (hasLock && !isUnlocked) {
             AppLockScreen(
                 strings = strings,
+                hasPin = prefsState.pinHash.isNotEmpty(),
                 biometricEnabled = prefsState.biometricEnabled,
                 onVerifyPin = vm::verifyAndUnlock,
                 onBiometricSuccess = vm::unlock
@@ -184,6 +187,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onNavigateCategories = { navController.navigate("categories") },
                             onNavigateBackup = { navController.navigate("backup") },
                             onNavigateSettings = { navController.navigate("settings") },
+                            onNavigateBuild = { navController.navigate("build") },
                             onEditTransaction = { tx -> navController.navigate("form/${tx.type.name}?txId=${tx.id}&person=") },
                             onDeleteTransaction = vm::deleteTransaction,
                             onExecutePlannedItem = vm::executePlannedItem
@@ -263,7 +267,9 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             categories = categories,
                             funds = dashboard?.funds ?: emptyList(),
                             people = people,
+                            debts = dashboard?.debts ?: emptyList(),
                             initialPersonName = person,
+                            onSuggestCategory = vm::suggestCategory,
                             onBack = { navController.popBackStack() },
                             onSubmit = { req ->
                                 vm.saveTransaction(req) { navController.popBackStack() }
@@ -335,9 +341,20 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onThemeChange = vm::setThemeMode,
                             onSetPin = vm::setPin,
                             onToggleBiometric = vm::setBiometricEnabled,
+                            onBiometricError = vm::showStatus,
+                            onLockNow = vm::lockApp,
                             onVerifyIntegrity = vm::runIntegrityCheck,
                             onOpenCategories = { navController.navigate("categories") },
-                            onOpenBackupRestore = { navController.navigate("backup") }
+                            onOpenBackupRestore = { navController.navigate("backup") },
+                            onOpenBuild = { navController.navigate("build") }
+                        )
+                    }
+                    composable("build") {
+                        BuildInfoScreen(
+                            strings = strings,
+                            integrityReport = integrity,
+                            onBack = { navController.popBackStack() },
+                            onVerifyIntegrity = vm::runIntegrityCheck
                         )
                     }
                     composable("backup") {

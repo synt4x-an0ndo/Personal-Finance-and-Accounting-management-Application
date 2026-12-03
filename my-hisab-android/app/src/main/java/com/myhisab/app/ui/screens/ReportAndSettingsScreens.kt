@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -334,10 +336,14 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onSetPin: (String) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
+    onBiometricError: (String) -> Unit,
+    onLockNow: () -> Unit,
     onVerifyIntegrity: () -> Unit,
     onOpenCategories: () -> Unit,
-    onOpenBackupRestore: () -> Unit
+    onOpenBackupRestore: () -> Unit,
+    onOpenBuild: () -> Unit
 ) {
+    val context = LocalContext.current
     var showPinDialog by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) }) { pad ->
@@ -377,12 +383,38 @@ fun SettingsScreen(
                             }
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(strings.biometricLabel, style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.biometricLabel, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (prefsState.biometricEnabled) "Active (verifies fingerprint on open)" else "Tap to verify & enable fingerprint",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Switch(
                                 checked = prefsState.biometricEnabled,
-                                onCheckedChange = onToggleBiometric,
-                                enabled = prefsState.pinHash.isNotEmpty()
+                                onCheckedChange = { enable ->
+                                    if (!enable) {
+                                        onToggleBiometric(false)
+                                    } else {
+                                        BiometricHelper.launch(
+                                            context = context,
+                                            title = strings.appName,
+                                            subtitle = "Verify fingerprint to enable lock",
+                                            negativeButtonText = strings.cancel,
+                                            onSuccess = { onToggleBiometric(true) },
+                                            onError = onBiometricError
+                                        )
+                                    }
+                                }
                             )
+                        }
+                        if (prefsState.pinHash.isNotEmpty() || prefsState.biometricEnabled) {
+                            OutlinedButton(onClick = onLockNow, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.Lock, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.lockAppNow)
+                            }
                         }
                     }
                 }
@@ -391,6 +423,13 @@ fun SettingsScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpenCategories, modifier = Modifier.weight(1f)) { Text(strings.categoriesTitle) }
                     OutlinedButton(onClick = onOpenBackupRestore, modifier = Modifier.weight(1f)) { Text(strings.backupRestoreTitle) }
+                }
+            }
+            item {
+                OutlinedButton(onClick = onOpenBuild, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Build, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("${strings.buildPageTitle} — Gazi Mohammad Anondo")
                 }
             }
             item {
@@ -498,5 +537,97 @@ fun BackupRestoreScreen(
                 Text(strings.restoreBackupJson)
             }
         }
+    }
+}
+
+@Composable
+fun BuildInfoScreen(
+    strings: AppStrings,
+    integrityReport: IntegrityReport?,
+    onBack: () -> Unit,
+    onVerifyIntegrity: () -> Unit
+) {
+    Scaffold(topBar = { HisabTopBar(strings.buildPageTitle, onBack = onBack) }) { pad ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(pad),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Built & Maintained By", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
+                        Text(
+                            "Gazi Mohammad Anondo",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                        Text(
+                            "GitHub: synt4x-an0ndo",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "gazimohammadanondo@gmail.com",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Application Build Details", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                        BuildRow("App Name", "My Hisab (আমার হিসাব)")
+                        BuildRow("Version", "1.1.0 (Build 2)")
+                        BuildRow("Package ID", "com.myhisab.app")
+                        BuildRow("Currency & Timezone", "BDT (৳) • Asia/Dhaka • DD-MM-YYYY")
+                        BuildRow("Architecture", "Kotlin • Jetpack Compose Material 3 • MVVM")
+                        BuildRow("Storage", "Room SQLite (Integer Poisha Double-Entry)")
+                        BuildRow("Network Access", "100% Offline (Zero INTERNET Permission)")
+                    }
+                }
+            }
+
+            item {
+                Button(onClick = onVerifyIntegrity, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.VerifiedUser, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.verifyIntegrity)
+                }
+                if (integrityReport != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Balanced: ${integrityReport.isBalanced} • Debits = ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • Credits = ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (integrityReport.isBalanced) EmeraldDeep else ExpenseRed
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }

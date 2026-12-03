@@ -16,6 +16,7 @@ import com.myhisab.app.data.local.entity.TransactionEntity
 import com.myhisab.app.data.preferences.UserPreferences
 import com.myhisab.app.data.preferences.UserPrefsState
 import com.myhisab.app.data.repository.HisabRepository
+import com.myhisab.app.domain.engine.AccountingEngine
 import com.myhisab.app.domain.engine.DashboardSnapshot
 import com.myhisab.app.domain.engine.IntegrityReport
 import com.myhisab.app.domain.engine.MoneyAndDate
@@ -37,7 +38,8 @@ import java.time.LocalDate
 
 class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val db = HisabDatabase.getInstance(application)
-    private val repo = HisabRepository(db)
+    private val engine = AccountingEngine()
+    private val repo = HisabRepository(db, engine)
     val prefs = UserPreferences(application)
 
     val prefsState: StateFlow<UserPrefsState> = prefs.stateFlow
@@ -78,6 +80,17 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         _isUnlocked.value = true
     }
 
+    fun lockApp() {
+        _isUnlocked.value = false
+    }
+
+    fun showStatus(message: String) {
+        _statusMessage.value = message
+    }
+
+    fun suggestCategory(description: String, type: CategoryType): CategoryEntity? =
+        engine.suggestCategory(description, type, categories.value)
+
     fun verifyAndUnlock(pin: String): Boolean {
         val ok = prefs.verifyPin(pin, prefsState.value.pinHash)
         if (ok) _isUnlocked.value = true
@@ -113,13 +126,15 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     fun setPin(pin: String) {
         viewModelScope.launch {
             prefs.setPin(pin)
-            if (pin.isBlank()) prefs.setBiometricEnabled(false)
             _statusMessage.value = if (pin.isBlank()) "PIN lock disabled." else "PIN lock enabled."
         }
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
-        viewModelScope.launch { prefs.setBiometricEnabled(enabled) }
+        viewModelScope.launch {
+            prefs.setBiometricEnabled(enabled)
+            _statusMessage.value = if (enabled) "Fingerprint / Biometric lock enabled." else "Fingerprint / Biometric lock disabled."
+        }
     }
 
     fun createAccount(name: String, type: AccountType, openingBalance: String, makeDefault: Boolean, onSuccess: () -> Unit = {}) {

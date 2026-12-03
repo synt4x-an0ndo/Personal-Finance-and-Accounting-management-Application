@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
@@ -85,6 +86,7 @@ fun OverviewScreen(
     onNavigateCategories: () -> Unit,
     onNavigateBackup: () -> Unit,
     onNavigateSettings: () -> Unit,
+    onNavigateBuild: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
     onExecutePlannedItem: (PlannedItemEntity, Long) -> Unit
@@ -117,6 +119,7 @@ fun OverviewScreen(
                 Row {
                     IconButton(onClick = onNavigateCategories) { Icon(Icons.Default.Category, contentDescription = strings.categoriesTitle) }
                     IconButton(onClick = onNavigateBackup) { Icon(Icons.Default.Backup, contentDescription = strings.backupRestoreTitle) }
+                    IconButton(onClick = onNavigateBuild) { Icon(Icons.Default.Build, contentDescription = strings.buildPageTitle) }
                     IconButton(onClick = onNavigateSettings) { Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle) }
                 }
             }
@@ -201,7 +204,7 @@ fun OverviewScreen(
                         Modifier.weight(1f),
                         if (snap.thisMonthSavingsPoisha >= 0) EmeraldDeep else ExpenseRed
                     )
-                    MetricCard(strings.netWorth, snap.netWorthPoisha, Modifier.weight(1f))
+                    MetricCard(strings.dailyAverageSpend, snap.dailyAverageExpensePoisha, Modifier.weight(1f), ExpenseRed)
                 }
             }
         }

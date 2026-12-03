@@ -129,6 +129,7 @@ data class DashboardSnapshot(
     val thisMonthIncomePoisha: Long,
     val thisMonthExpensesPoisha: Long,
     val thisMonthSavingsPoisha: Long,
+    val dailyAverageExpensePoisha: Long,
     val accounts: List<AccountSummary>,
     val funds: List<FundSummary>,
     val debts: List<DebtPosition>,
@@ -963,6 +964,9 @@ class AccountingEngine {
             .filter { it.remainingDebtPoisha > 0L }
             .map { ChartSlice(label = it.person.name, valuePoisha = it.remainingDebtPoisha) }
 
+        val elapsedDays = referenceDate.dayOfMonth.coerceAtLeast(1).toLong()
+        val dailyAverage = monthExpenses / elapsedDays
+
         return DashboardSnapshot(
             totalAvailableBalancePoisha = totalAvailable,
             cashBalancePoisha = cashBalance,
@@ -977,6 +981,7 @@ class AccountingEngine {
             thisMonthIncomePoisha = monthIncome,
             thisMonthExpensesPoisha = monthExpenses,
             thisMonthSavingsPoisha = monthIncome - monthExpenses,
+            dailyAverageExpensePoisha = dailyAverage,
             accounts = accountSummaries,
             funds = fundSummaries,
             debts = debtPositions,
@@ -1107,5 +1112,45 @@ class AccountingEngine {
             totalTransactions = transactions.size,
             totalLedgerEntries = entries.size
         )
+    }
+
+    fun suggestCategory(
+        description: String,
+        type: CategoryType,
+        categories: List<CategoryEntity>
+    ): CategoryEntity? {
+        val text = description.trim().lowercase()
+        if (text.isEmpty()) return null
+        val candidates = categories.filter { it.type == type }
+
+        val keywordMap: List<Pair<List<String>, String>> = if (type == CategoryType.EXPENSE) {
+            listOf(
+                listOf("claude", "chatgpt", "openai", "cursor", "gemini", "copilot", "ai ", "midjourney", "anthropic") to "AI Tools",
+                listOf("food", "lunch", "dinner", "breakfast", "snack", "tea", "coffee", "biryani", "rice", "bazar", "grocery", "groceries", "khabar", "meal", "restaurant") to "Food",
+                listOf("rent", "vara", "bhara", "hostel", "mess", "flat", "room", "accommodation", "basha", "basa", "electricity", "gas", "water", "utility") to "Accommodation",
+                listOf("wifi", "internet", "broadband", "mb", "gb", "data", "sim", "recharge", "net bill", "mobile data") to "Internet",
+                listOf("uber", "pathao", "rickshaw", "bus", "train", "cng", "fare", "transport", "metro", "fuel", "petrol", "ticket") to "Transportation",
+                listOf("netflix", "spotify", "youtube", "subscription", "icloud", "domain", "hosting", "pro plan") to "Subscription",
+                listOf("shop", "shirt", "pant", "shoe", "clothes", "daraz", "amazon", "market", "shopping", "kenakata") to "Shopping",
+                listOf("book", "course", "exam", "tuition fee", "semester", "university", "college", "school", "education") to "Education",
+                listOf("family", "maa", "baba", "mother", "father", "home", "bari", "sister", "brother", "gift") to "Family",
+                listOf("doctor", "medicine", "oshudh", "pharmacy", "hospital", "clinic", "test", "health", "medical") to "Healthcare",
+                listOf("client", "server", "ads", "marketing", "office", "business") to "Business Expenses"
+            )
+        } else {
+            listOf(
+                listOf("freelance", "fiverr", "upwork", "up-work", "remote") to "Freelancing",
+                listOf("client", "project", "website", "app", "milestone", "deliverable") to "Client Projects",
+                listOf("salary", "beton", "payroll", "stipend", "month pay") to "Salary",
+                listOf("tuition", "student", "coaching", "teach") to "Tuition",
+                listOf("business", "profit", "sale", "shop", "commission") to "Business"
+            )
+        }
+
+        val matchedName = keywordMap.firstOrNull { (keys, _) -> keys.any { k -> text.contains(k) } }?.second
+        if (matchedName != null) {
+            candidates.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.let { return it }
+        }
+        return candidates.firstOrNull { text.contains(it.name.lowercase()) }
     }
 }

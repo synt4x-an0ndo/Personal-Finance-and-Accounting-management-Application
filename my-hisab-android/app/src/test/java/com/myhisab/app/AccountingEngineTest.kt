@@ -436,4 +436,21 @@ class AccountingEngineTest {
         }
         assertTrue(rejected)
     }
+
+    @Test
+    fun test13_autoCalculationsExpressionAndCategorySuggestion() = runBlocking {
+        assertEquals(49_000L, MoneyAndDate.parsePoisha("250+120*2"))
+        assertEquals(7_500L, MoneyAndDate.parsePoisha("(100+50)/2"))
+        assertEquals(40_000L, MoneyAndDate.parsePoisha("1200÷3"))
+        assertEquals(30_000L, MoneyAndDate.parsePoisha("150×2"))
+
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        val cats = store.getCategories()
+
+        assertEquals("Food", engine.suggestCategory("Lunch biryani", CategoryType.EXPENSE, cats)?.name)
+        assertEquals("AI Tools", engine.suggestCategory("Claude Pro subscription", CategoryType.EXPENSE, cats)?.name)
+        assertEquals("Internet", engine.suggestCategory("Monthly wifi bill", CategoryType.EXPENSE, cats)?.name)
+        assertEquals("Freelancing", engine.suggestCategory("Upwork payout", CategoryType.INCOME, cats)?.name)
+    }
 }

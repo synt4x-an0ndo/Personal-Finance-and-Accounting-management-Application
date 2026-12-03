@@ -1,5 +1,8 @@
 package com.myhisab.app.ui.screens
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.BorderStroke
@@ -57,6 +60,88 @@ import com.myhisab.app.ui.i18n.AppStrings
 import com.myhisab.app.ui.theme.EmeraldDeep
 import com.myhisab.app.ui.theme.EmeraldPrimary
 import kotlinx.coroutines.delay
+
+object BiometricHelper {
+    private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+        is FragmentActivity -> this
+        is ContextWrapper -> baseContext.findFragmentActivity()
+        else -> null
+    }
+
+    fun launch(
+        context: Context,
+        title: String,
+        subtitle: String,
+        negativeButtonText: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val activity = context.findFragmentActivity()
+        if (activity == null) {
+            onError("Cannot open biometric prompt from this context.")
+            return
+        }
+
+        val manager = BiometricManager.from(context)
+        val bioOnlyAuth = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK
+        val bioStatus = manager.canAuthenticate(bioOnlyAuth)
+
+        val useDeviceCredFallback =
+            bioStatus != BiometricManager.BIOMETRIC_SUCCESS &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                manager.canAuthenticate(bioOnlyAuth or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+
+        if (bioStatus != BiometricManager.BIOMETRIC_SUCCESS && !useDeviceCredFallback) {
+            val reason = when (bioStatus) {
+                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> "This device has no fingerprint/biometric sensor."
+                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "Biometric sensor is currently unavailable."
+                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "No fingerprint enrolled. Add a fingerprint in your phone's Settings > Security first."
+                BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> "Biometric security update required on this device."
+                else -> "Biometric authentication is not ready on this device."
+            }
+            onError(reason)
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(context)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                        errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_CANCELED
+                    ) {
+                        onError(errString.toString())
+                    }
+                }
+
+                override fun onAuthenticationFailed() {
+                    onError("Fingerprint not recognized. Try again.")
+                }
+            }
+        )
+
+        val builder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+
+        if (useDeviceCredFallback) {
+            builder.setAllowedAuthenticators(bioOnlyAuth or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        } else {
+            builder.setAllowedAuthenticators(bioOnlyAuth)
+            builder.setNegativeButtonText(negativeButtonText)
+        }
+
+        runCatching { prompt.authenticate(builder.build()) }
+            .onFailure { onError(it.message ?: "Unable to launch fingerprint prompt.") }
+    }
+}
 
 @Composable
 fun SplashScreen(
@@ -189,6 +274,7 @@ fun OnboardingScreen(
 @Composable
 fun AppLockScreen(
     strings: AppStrings,
+    hasPin: Boolean,
     biometricEnabled: Boolean,
     onVerifyPin: (String) -> Boolean,
     onBiometricSuccess: () -> Unit
@@ -197,32 +283,23 @@ fun AppLockScreen(
     var pinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    fun launchBiometric() {
-        val activity = context as? FragmentActivity ?: return
-        val canAuth = BiometricManager.from(context).canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    fun triggerBiometric() {
+        errorMsg = null
+        BiometricHelper.launch(
+            context = context,
+            title = strings.appName,
+            subtitle = strings.unlockWithBiometric,
+            negativeButtonText = if (hasPin) strings.usePin else strings.cancel,
+            onSuccess = onBiometricSuccess,
+            onError = { err -> errorMsg = err }
         )
-        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) return
-        val executor = ContextCompat.getMainExecutor(context)
-        val prompt = BiometricPrompt(
-            activity,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onBiometricSuccess()
-                }
-            }
-        )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(strings.appName)
-            .setSubtitle(strings.unlockWithBiometric)
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-            .build()
-        prompt.authenticate(info)
     }
 
     LaunchedEffect(biometricEnabled) {
-        if (biometricEnabled) launchBiometric()
+        if (biometricEnabled) {
+            delay(180)
+            triggerBiometric()
+        }
     }
 
     Column(
@@ -245,36 +322,43 @@ fun AppLockScreen(
         Spacer(Modifier.height(16.dp))
         Text(strings.unlockTitle, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = pinInput,
-            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { pinInput = it; errorMsg = null } },
-            label = { Text(strings.enterPin) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (errorMsg != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        if (hasPin) {
+            OutlinedTextField(
+                value = pinInput,
+                onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) { pinInput = it; errorMsg = null } },
+                label = { Text(strings.enterPin) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = {
+                    if (!onVerifyPin(pinInput)) {
+                        errorMsg = strings.wrongPin
+                        pinInput = ""
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("Unlock")
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = {
-                if (!onVerifyPin(pinInput)) {
-                    errorMsg = strings.wrongPin
-                    pinInput = ""
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            Text("Unlock")
+        if (errorMsg != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                errorMsg!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
         }
         if (biometricEnabled) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = { launchBiometric() },
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                onClick = { triggerBiometric() },
+                modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 Icon(Icons.Default.Fingerprint, contentDescription = null)
                 Spacer(Modifier.size(8.dp))

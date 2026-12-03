@@ -55,6 +55,7 @@ import com.myhisab.app.data.local.entity.CategoryEntity
 import com.myhisab.app.data.local.entity.PersonEntity
 import com.myhisab.app.data.local.entity.TransactionEntity
 import com.myhisab.app.domain.engine.AccountSummary
+import com.myhisab.app.domain.engine.DebtPosition
 import com.myhisab.app.domain.engine.FundSummary
 import com.myhisab.app.domain.engine.MoneyAndDate
 import com.myhisab.app.domain.engine.TransactionRequest
@@ -119,7 +120,9 @@ fun TransactionFormScreen(
     categories: List<CategoryEntity>,
     funds: List<FundSummary>,
     people: List<PersonEntity>,
+    debts: List<DebtPosition> = emptyList(),
     initialPersonName: String = "",
+    onSuggestCategory: (String, CategoryType) -> CategoryEntity? = { _, _ -> null },
     onBack: () -> Unit,
     onSubmit: (TransactionRequest) -> Unit
 ) {
@@ -170,6 +173,8 @@ fun TransactionFormScreen(
     var categoryId by remember(editingTransaction, relevantCategories) {
         mutableStateOf(editingTransaction?.categoryId ?: relevantCategories.firstOrNull()?.id)
     }
+    var userPickedCategory by remember(editingTransaction) { mutableStateOf(editingTransaction != null) }
+    var autoMatchedCatName by remember { mutableStateOf<String?>(null) }
 
     var personName by remember(editingTransaction, initialPersonName) {
         val fromTx = editingTransaction?.personId?.let { pid -> people.firstOrNull { it.id == pid }?.name }
@@ -179,6 +184,10 @@ fun TransactionFormScreen(
     var fundName by remember(editingTransaction, funds) {
         val fName = editingTransaction?.fundId?.let { fid -> funds.firstOrNull { it.fund.id == fid }?.fund?.name } ?: ""
         mutableStateOf(fName)
+    }
+    val evaluatedPoisha = remember(amount) { MoneyAndDate.tryEvaluatePoisha(amount) }
+    val hasMathOperators = remember(amount) {
+        amount.any { it in setOf('+', '-', '*', '×', 'x', '/', '÷', '(') }
     }
 
     val title = when (txType) {
@@ -207,10 +216,36 @@ fun TransactionFormScreen(
                 value = amount,
                 onValueChange = { amount = it },
                 label = { Text(strings.amount) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("+", "-", "×", "÷", "00", "000").forEach { op ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { amount += op },
+                        label = { Text(op, fontWeight = FontWeight.Bold) }
+                    )
+                }
+                if (hasMathOperators && evaluatedPoisha != null) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { amount = MoneyAndDate.poishaToInputString(evaluatedPoisha) },
+                        label = { Text("= ${MoneyAndDate.formatPoisha(evaluatedPoisha)}") }
+                    )
+                }
+            }
+            if (evaluatedPoisha != null && hasMathOperators) {
+                Text(
+                    "Auto-calculated: ${MoneyAndDate.formatPoisha(evaluatedPoisha)} (tap = chip to lock result)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = EmeraldDeep
+                )
+            }
 
             OutlinedTextField(
                 value = dateText,
@@ -232,11 +267,30 @@ fun TransactionFormScreen(
 
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = { text ->
+                    description = text
+                    if (!userPickedCategory && (txType == TransactionType.EXPENSE || txType == TransactionType.INCOME)) {
+                        val expectedCatType = if (txType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+                        val matched = onSuggestCategory(text, expectedCatType)
+                        if (matched != null) {
+                            categoryId = matched.id
+                            autoMatchedCatName = if (language == AppLanguage.BN) matched.nameBn else matched.name
+                        } else {
+                            autoMatchedCatName = null
+                        }
+                    }
+                },
                 label = { Text(strings.description) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (autoMatchedCatName != null) {
+                Text(
+                    "Auto-matched category: $autoMatchedCatName",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmeraldDeep
+                )
+            }
 
             if (txType == TransactionType.ACCOUNT_TRANSFER || txType == TransactionType.SAVINGS_ALLOCATION) {
                 AccountDropdown(
@@ -276,7 +330,12 @@ fun TransactionFormScreen(
                         relevantCategories.forEach { cat ->
                             DropdownMenuItem(
                                 text = { Text(if (language == AppLanguage.BN) cat.nameBn else cat.name) },
-                                onClick = { categoryId = cat.id; expanded = false }
+                                onClick = {
+                                    categoryId = cat.id
+                                    userPickedCategory = true
+                                    autoMatchedCatName = null
+                                    expanded = false
+                                }
                             )
                         }
                     }
@@ -307,6 +366,30 @@ fun TransactionFormScreen(
                             FilterChip(selected = personName.equals(p.name, true), onClick = { personName = p.name }, label = { Text(p.name) })
                         }
                     }
+                }
+                val matchedDebt = debts.firstOrNull { it.person.name.equals(personName.trim(), ignoreCase = true) }
+                if (matchedDebt != null && txType == TransactionType.DEBT_REPAYMENT && matchedDebt.remainingDebtPoisha > 0L) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = evaluatedPoisha == matchedDebt.remainingDebtPoisha,
+                            onClick = { amount = MoneyAndDate.poishaToInputString(matchedDebt.remainingDebtPoisha) },
+                            label = { Text("Full Debt: ${MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha)}") }
+                        )
+                        if (matchedDebt.remainingDebtPoisha >= 200L) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { amount = MoneyAndDate.poishaToInputString(matchedDebt.remainingDebtPoisha / 2L) },
+                                label = { Text("Half: ${MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha / 2L)}") }
+                            )
+                        }
+                    }
+                }
+                if (matchedDebt != null && txType == TransactionType.RECEIVABLE_COLLECTION && matchedDebt.remainingReceivablePoisha > 0L) {
+                    FilterChip(
+                        selected = evaluatedPoisha == matchedDebt.remainingReceivablePoisha,
+                        onClick = { amount = MoneyAndDate.poishaToInputString(matchedDebt.remainingReceivablePoisha) },
+                        label = { Text("Full Receivable: ${MoneyAndDate.formatPoisha(matchedDebt.remainingReceivablePoisha)}") }
+                    )
                 }
             }
 
@@ -362,6 +445,51 @@ fun TransactionFormScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (evaluatedPoisha != null && editingTransaction == null) {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Live Auto-Hisab Preview", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep, fontWeight = FontWeight.Bold)
+                        when (txType) {
+                            TransactionType.ACCOUNT_TRANSFER, TransactionType.SAVINGS_ALLOCATION -> {
+                                val fromAcc = accounts.firstOrNull { it.account.id == fromAccountId }
+                                val toAcc = accounts.firstOrNull { it.account.id == toAccountId }
+                                if (fromAcc != null) {
+                                    Text("${fromAcc.account.name}: ${MoneyAndDate.formatPoisha(fromAcc.currentBalancePoisha)} -> ${MoneyAndDate.formatPoisha(fromAcc.currentBalancePoisha - evaluatedPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                if (toAcc != null) {
+                                    Text("${toAcc.account.name}: ${MoneyAndDate.formatPoisha(toAcc.currentBalancePoisha)} -> ${MoneyAndDate.formatPoisha(toAcc.currentBalancePoisha + evaluatedPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            else -> {
+                                val acc = accounts.firstOrNull { it.account.id == accountId }
+                                val delta = when (txType) {
+                                    TransactionType.INCOME, TransactionType.BORROWED, TransactionType.RECEIVABLE_COLLECTION, TransactionType.OTHER_DEPOSIT -> evaluatedPoisha
+                                    TransactionType.EXPENSE, TransactionType.LENT, TransactionType.DEBT_REPAYMENT -> -evaluatedPoisha
+                                    else -> 0L
+                                }
+                                if (acc != null) {
+                                    Text("${acc.account.name}: ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)} -> ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha + delta)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                val chosenFund = funds.firstOrNull { it.fund.id == selectedFundId }
+                                if (chosenFund != null) {
+                                    Text("${chosenFund.fund.name}: ${MoneyAndDate.formatPoisha(chosenFund.remainingPoisha)} -> ${MoneyAndDate.formatPoisha(chosenFund.remainingPoisha - evaluatedPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                val matchedDebt = debts.firstOrNull { it.person.name.equals(personName.trim(), ignoreCase = true) }
+                                if (txType == TransactionType.BORROWED && personName.isNotBlank()) {
+                                    val beforeDebt = matchedDebt?.remainingDebtPoisha ?: 0L
+                                    Text("Debt (${personName.trim()}): ${MoneyAndDate.formatPoisha(beforeDebt)} -> ${MoneyAndDate.formatPoisha(beforeDebt + evaluatedPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                                } else if (txType == TransactionType.DEBT_REPAYMENT && matchedDebt != null) {
+                                    Text("Debt (${matchedDebt.person.name}): ${MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha)} -> ${MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha - evaluatedPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             Spacer(Modifier.height(6.dp))
             Button(
