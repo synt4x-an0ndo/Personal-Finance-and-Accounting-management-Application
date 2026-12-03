@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.time.YearMonth
 
 private class RoomLedgerStore(private val dao: HisabDao) : LedgerStore {
     override suspend fun getAccounts() = dao.getAllAccounts()
@@ -78,18 +79,36 @@ class HisabRepository(
     val fundsFlow: Flow<List<FundEntity>> = dao.observeFunds()
     val auditLogsFlow: Flow<List<AuditLogEntity>> = dao.observeAuditLogs()
 
-    val dashboardFlow: Flow<DashboardSnapshot> = combine(
+    fun observeDashboard(selectedMonthFlow: Flow<YearMonth>): Flow<DashboardSnapshot> = combine(
         dao.observeAccounts(),
         dao.observeTransactions(),
         dao.observeLedgerEntries(),
         dao.observeFundMovements(),
-        dao.observePlannedItems()
-    ) { _, _, _, _, _ -> Unit }
+        dao.observePlannedItems(),
+        selectedMonthFlow
+    ) { arr ->
+        @Suppress("UNCHECKED_CAST")
+        arr[5] as YearMonth
+    }
         .conflate()
-        .map {
-            db.withTransaction { engine.computeDashboard(store) }
+        .map { selectedMonth ->
+            db.withTransaction { engine.computeDashboard(store, selectedMonth = selectedMonth) }
         }
         .flowOn(Dispatchers.IO)
+
+    suspend fun resetAllToZero() {
+        db.withTransaction {
+            dao.clearAuditLogs()
+            dao.clearPlannedItems()
+            dao.clearFundMovements()
+            dao.clearLedgerEntries()
+            dao.clearTransactions()
+            dao.clearFunds()
+            dao.clearPeople()
+            dao.clearAccounts()
+            engine.resetAllToZero(store)
+        }
+    }
 
     suspend fun initializeEmptyLedger() {
         db.withTransaction {

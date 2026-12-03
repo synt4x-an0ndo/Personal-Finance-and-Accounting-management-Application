@@ -24,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 
 private class InMemoryLedgerStore : LedgerStore {
     private var nextId = 1L
@@ -610,5 +611,108 @@ class AccountingEngineTest {
         assertEquals(null, parsed.plannedItems.first().linkedTransactionId)
         assertEquals(1, parsed.auditLogs.size)
         assertEquals(null, parsed.auditLogs.first().transactionId)
+    }
+
+    @Test
+    fun test18_monthCarryOverFromNovemberToDecember() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        engine.ensureDefaultCashAccount(store)
+
+        val cashId = store.accounts.first { it.type == AccountType.CASH }.id
+        val incCat = store.categories.first { it.type == CategoryType.INCOME && it.name == "Salary" }.id
+        val expCat = store.categories.first { it.type == CategoryType.EXPENSE && it.name == "Food" }.id
+
+        // November: +10,000 income, -3,000 expense => November closing = 7,000
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.INCOME,
+                amountText = "10000",
+                dateDdMmYyyy = "10-11-2026",
+                description = "Nov Salary",
+                accountId = cashId,
+                categoryId = incCat
+            )
+        )
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "3000",
+                dateDdMmYyyy = "20-11-2026",
+                description = "Nov Food",
+                accountId = cashId,
+                categoryId = expCat
+            )
+        )
+
+        // December: +5,000 income, -1,000 expense => December closing = 7,000 + 4,000 = 11,000
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.INCOME,
+                amountText = "5000",
+                dateDdMmYyyy = "02-12-2026",
+                description = "Dec Freelance",
+                accountId = cashId,
+                categoryId = incCat
+            )
+        )
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "1000",
+                dateDdMmYyyy = "03-12-2026",
+                description = "Dec Lunch",
+                accountId = cashId,
+                categoryId = expCat
+            )
+        )
+
+        val novSnap = engine.computeDashboard(store, LocalDate.of(2026, 12, 3), YearMonth.of(2026, 11))
+        assertEquals(0L, novSnap.selectedMonthOpeningBalancePoisha)
+        assertEquals(1_000_000L, novSnap.thisMonthIncomePoisha)
+        assertEquals(300_000L, novSnap.thisMonthExpensesPoisha)
+        assertEquals(700_000L, novSnap.selectedMonthClosingBalancePoisha)
+
+        val decSnap = engine.computeDashboard(store, LocalDate.of(2026, 12, 3), YearMonth.of(2026, 12))
+        assertEquals(700_000L, decSnap.selectedMonthOpeningBalancePoisha) // Carried over from Nov!
+        assertEquals(500_000L, decSnap.thisMonthIncomePoisha) // Dec only
+        assertEquals(100_000L, decSnap.thisMonthExpensesPoisha) // Dec only
+        assertEquals(1_100_000L, decSnap.selectedMonthClosingBalancePoisha) // 7,000 + 5,000 - 1,000 = 11,000
+    }
+
+    @Test
+    fun test19_resetAllToZeroAndDeleteOpeningTx() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.initializeUserOpeningDataDec2026(store)
+        assertEquals(1_900_000L, engine.computeDashboard(store, decDate).bankBalancePoisha)
+
+        // Delete one of the opening balance entries cleanly
+        val firstOpening = store.transactions.first { it.type == TransactionType.OPENING_BALANCE }
+        engine.deleteTransaction(store, firstOpening.id)
+        assertEquals(900_000L, engine.computeDashboard(store, decDate).bankBalancePoisha)
+        assertTrue(engine.verifyIntegrity(store).isBalanced)
+
+        // Reset all to zero
+        store.auditLogs.clear()
+        store.plannedItems.clear()
+        store.fundMovements.clear()
+        store.ledgerEntries.clear()
+        store.transactions.clear()
+        store.funds.clear()
+        store.people.clear()
+        store.accounts.clear()
+        engine.resetAllToZero(store)
+
+        val zeroSnap = engine.computeDashboard(store, decDate)
+        assertEquals(0L, zeroSnap.totalAvailableBalancePoisha)
+        assertEquals(0L, zeroSnap.ownMoneyBalancePoisha)
+        assertEquals(0L, zeroSnap.outstandingDebtPoisha)
+        assertEquals(0L, zeroSnap.netWorthPoisha)
+        assertEquals(2, zeroSnap.accounts.size)
+        assertTrue(engine.verifyIntegrity(store).isBalanced)
     }
 }

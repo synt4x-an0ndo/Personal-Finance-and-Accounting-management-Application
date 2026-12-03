@@ -77,6 +77,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun MyHisabRoot(vm: HisabViewModel) {
     val prefsState by vm.prefsState.collectAsStateWithLifecycle()
+    val selectedMonth by vm.selectedMonth.collectAsStateWithLifecycle()
     val dashboard by vm.dashboard.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val transactions by vm.transactions.collectAsStateWithLifecycle()
@@ -179,12 +180,13 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                         OverviewScreen(
                             strings = strings,
                             language = prefsState.language,
+                            selectedMonth = selectedMonth,
                             snapshot = dashboard,
                             recentTransactions = transactions,
                             categories = categories,
                             people = people,
+                            onSelectMonth = vm::setSelectedMonth,
                             onNavigateForm = { type -> navController.navigate("form/${type.name}?txId=-1&person=&amount=&accountId=-1") },
-                            onLoadDec2026Opening = vm::loadDec2026OpeningDataNow,
                             onNavigateFunds = { navController.navigate("funds") },
                             onNavigateTransactions = { navController.navigate("transactions") },
                             onNavigateCategories = { navController.navigate("categories") },
@@ -223,7 +225,10 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                     composable("reports") {
                         ReportsScreen(
                             strings = strings,
+                            language = prefsState.language,
+                            selectedMonth = selectedMonth,
                             snapshot = dashboard,
+                            onSelectMonth = vm::setSelectedMonth,
                             loadReport = { from, to -> vm.loadReport(from, to) },
                             onExportCsv = vm::exportReportCsvToUri,
                             onExportPdf = vm::exportReportPdfToUri
@@ -356,7 +361,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onVerifyIntegrity = vm::runIntegrityCheck,
                             onOpenCategories = { navController.navigate("categories") },
                             onOpenBackupRestore = { navController.navigate("backup") },
-                            onOpenBuild = { navController.navigate("build") }
+                            onOpenBuild = { navController.navigate("build") },
+                            onResetAllToZero = vm::resetAllToZero
                         )
                     }
                     composable("build") {
@@ -373,6 +379,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onBack = { navController.popBackStack() },
                             onExportBackup = vm::exportBackupToUri,
                             onRestoreBackup = vm::restoreBackupFromUri,
+                            onDeleteBackupFile = vm::deleteBackupUri,
+                            onResetAllToZero = vm::resetAllToZero,
                             onLoadDec2026Opening = vm::loadDec2026OpeningDataNow
                         )
                     }

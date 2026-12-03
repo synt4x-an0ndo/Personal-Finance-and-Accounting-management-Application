@@ -66,23 +66,27 @@ import com.myhisab.app.domain.model.PlannedItemType
 import com.myhisab.app.domain.model.PlannedStatus
 import com.myhisab.app.domain.model.TransactionType
 import com.myhisab.app.ui.components.MetricCard
+import com.myhisab.app.ui.components.MonthSelectorBar
 import com.myhisab.app.ui.components.TransactionRowCard
+import com.myhisab.app.ui.components.formatMonthLabel
 import com.myhisab.app.ui.i18n.AppStrings
 import com.myhisab.app.ui.theme.DebtAmber
 import com.myhisab.app.ui.theme.EmeraldDeep
 import com.myhisab.app.ui.theme.EmeraldPrimary
 import com.myhisab.app.ui.theme.ExpenseRed
+import java.time.YearMonth
 
 @Composable
 fun OverviewScreen(
     strings: AppStrings,
     language: AppLanguage,
+    selectedMonth: YearMonth,
     snapshot: DashboardSnapshot?,
     recentTransactions: List<TransactionEntity>,
     categories: List<CategoryEntity>,
     people: List<PersonEntity>,
+    onSelectMonth: (YearMonth) -> Unit,
     onNavigateForm: (TransactionType) -> Unit,
-    onLoadDec2026Opening: () -> Unit,
     onNavigateFunds: () -> Unit,
     onNavigateTransactions: () -> Unit,
     onNavigateCategories: () -> Unit,
@@ -101,6 +105,12 @@ fun OverviewScreen(
     var pendingExecuteItem by remember { mutableStateOf<PlannedItemEntity?>(null) }
     var pendingDeleteTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var showHandBreakdown by remember { mutableStateOf(false) }
+
+    val monthStartMs = remember(selectedMonth) { MoneyAndDate.dateToStartMillis(selectedMonth.atDay(1)) }
+    val monthEndMs = remember(selectedMonth) { MoneyAndDate.dateToEndMillis(selectedMonth.atEndOfMonth()) }
+    val monthTransactions = remember(recentTransactions, monthStartMs, monthEndMs) {
+        recentTransactions.filter { it.occurredAtMillis in monthStartMs..monthEndMs }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -124,6 +134,45 @@ fun OverviewScreen(
                     IconButton(onClick = onNavigateBackup) { Icon(Icons.Default.Backup, contentDescription = strings.backupRestoreTitle) }
                     IconButton(onClick = onNavigateBuild) { Icon(Icons.Default.Build, contentDescription = strings.buildPageTitle) }
                     IconButton(onClick = onNavigateSettings) { Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle) }
+                }
+            }
+        }
+
+        // Month Selector + Carry-over Summary
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MonthSelectorBar(
+                    selectedMonth = selectedMonth,
+                    language = language,
+                    onSelectMonth = onSelectMonth
+                )
+                val prevMonthLabel = formatMonthLabel(selectedMonth.minusMonths(1), language)
+                val currMonthLabel = formatMonthLabel(selectedMonth, language)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = if (language == AppLanguage.BN) {
+                                "$prevMonthLabel থেকে জের: ${MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha)}  •  $currMonthLabel শেষে: ${MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha)}"
+                            } else {
+                                "Carried from $prevMonthLabel: ${MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha)}  •  End of $currMonthLabel: ${MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha)}"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldDeep
+                        )
+                        Text(
+                            text = if (language == AppLanguage.BN) {
+                                "এই মাসে আয়: ${MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha)}  •  খরচ: ${MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha)}"
+                            } else {
+                                "Month Income: ${MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha)}  •  Month Expense: ${MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha)}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -172,7 +221,7 @@ fun OverviewScreen(
             }
         }
 
-        // Auto-Calculated Expected In-Hand Balance Card
+        // Auto-Calculated Expected In-Hand Balance Card (clean)
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -238,35 +287,6 @@ fun OverviewScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (recentTransactions.isEmpty() && snap.totalAvailableBalancePoisha == 0L && snap.outstandingDebtPoisha == 0L) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
-                    border = BorderStroke(1.dp, EmeraldDeep.copy(alpha = 0.35f))
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            if (language == AppLanguage.BN) "আগের হিসাব (০৩-১২-২০২৬) ফিরিয়ে আনুন" else "Restore Your 03-12-2026 Opening Ledger",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = EmeraldDeep
-                        )
-                        Text(
-                            if (language == AppLanguage.BN) {
-                                "ব্যাংক ব্যালেন্স ৳১৯,০০০ + পূর্বের দেনা ৳৮,৫০০ ও পরিকল্পিত আইটেমগুলো এক ট্যাপে লোড করুন।"
-                            } else {
-                                "Load your ৳19,000 Bank opening balance, ৳8,500 existing debts, and planned items in one tap."
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Button(onClick = onLoadDec2026Opening, modifier = Modifier.fillMaxWidth()) {
-                            Text(strings.startDec2026Btn)
                         }
                     }
                 }
@@ -406,19 +426,19 @@ fun OverviewScreen(
             }
         }
 
-        // Recent Transactions
+        // Recent Transactions (for selected month)
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.recentTransactions, style = MaterialTheme.typography.titleMedium)
+                Text("${strings.recentTransactions} (${formatMonthLabel(selectedMonth, language)})", style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = onNavigateTransactions) { Text(strings.viewAll) }
             }
         }
-        if (recentTransactions.isEmpty()) {
+        if (monthTransactions.isEmpty()) {
             item {
                 Text(strings.emptyTransactions, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            items(recentTransactions.take(6), key = { it.id }) { tx ->
+            items(monthTransactions.take(6), key = { it.id }) { tx ->
                 TransactionRowCard(
                     tx = tx,
                     accounts = accountsMap,

@@ -2,6 +2,7 @@ package com.myhisab.app.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myhisab.app.data.backup.ReportExporter
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.YearMonth
 
 class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val db = HisabDatabase.getInstance(application)
@@ -46,11 +48,14 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _selectedMonth = MutableStateFlow(YearMonth.from(MoneyAndDate.todayDhaka()))
+    val selectedMonth: StateFlow<YearMonth> = _selectedMonth.asStateFlow()
+
     val prefsState: StateFlow<UserPrefsState> = prefs.stateFlow
         .catch { emit(UserPrefsState()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPrefsState())
 
-    val dashboard: StateFlow<DashboardSnapshot?> = repo.dashboardFlow
+    val dashboard: StateFlow<DashboardSnapshot?> = repo.observeDashboard(_selectedMonth)
         .catch { e -> _statusMessage.value = e.message ?: "Unable to load dashboard." }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -113,11 +118,49 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         return ok
     }
 
+    fun setSelectedMonth(ym: YearMonth) {
+        _selectedMonth.value = ym
+    }
+
+    fun previousMonth() {
+        _selectedMonth.value = _selectedMonth.value.minusMonths(1)
+    }
+
+    fun nextMonth() {
+        _selectedMonth.value = _selectedMonth.value.plusMonths(1)
+    }
+
     fun completeOnboardingClean() {
         viewModelScope.launch {
-            runAction {
-                repo.initializeEmptyLedger()
+            runAction("Started fresh with all balances at ৳0.00.") {
+                repo.resetAllToZero()
+                prefs.clearActualCashInHand()
                 prefs.setOnboardingCompleted(true)
+            }
+        }
+    }
+
+    fun resetAllToZero() {
+        viewModelScope.launch {
+            runAction("All balances, transactions, debts & funds reset to ৳0.00.") {
+                repo.resetAllToZero()
+                prefs.clearActualCashInHand()
+                prefs.setOnboardingCompleted(true)
+            }
+        }
+    }
+
+    fun deleteBackupUri(uri: Uri) {
+        viewModelScope.launch {
+            runAction("Backup file deleted from storage.") {
+                val deleted = withContext(Dispatchers.IO) {
+                    val cr = getApplication<Application>().contentResolver
+                    val docDeleted = runCatching { DocumentsContract.deleteDocument(cr, uri) }.getOrDefault(false)
+                    if (docDeleted) true else runCatching { cr.delete(uri, null, null) > 0 }.getOrDefault(false)
+                }
+                if (!deleted) {
+                    error("This storage provider does not allow deleting that file directly. Delete it from your phone's Files app.")
+                }
             }
         }
     }

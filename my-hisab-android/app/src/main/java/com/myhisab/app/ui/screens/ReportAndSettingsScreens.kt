@@ -22,11 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -47,17 +52,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -77,21 +85,27 @@ import com.myhisab.app.domain.model.ThemeMode
 import com.myhisab.app.ui.components.DonutBreakdownChartCard
 import com.myhisab.app.ui.components.HisabTopBar
 import com.myhisab.app.ui.components.MetricCard
+import com.myhisab.app.ui.components.MonthSelectorBar
 import com.myhisab.app.ui.components.MonthlyIncomeExpenseChartCard
 import com.myhisab.app.ui.components.SimpleBarChartCard
+import com.myhisab.app.ui.components.formatMonthLabel
 import com.myhisab.app.ui.i18n.AppStrings
 import com.myhisab.app.ui.theme.DebtAmber
 import com.myhisab.app.ui.theme.EmeraldDeep
 import com.myhisab.app.ui.theme.EmeraldPrimary
 import com.myhisab.app.ui.theme.ExpenseRed
 import java.time.LocalDate
+import java.time.YearMonth
 
 enum class ReportTab { DAILY, MONTHLY, YEARLY, CUSTOM }
 
 @Composable
 fun ReportsScreen(
     strings: AppStrings,
+    language: AppLanguage,
+    selectedMonth: YearMonth,
     snapshot: DashboardSnapshot?,
+    onSelectMonth: (YearMonth) -> Unit,
     loadReport: suspend (LocalDate, LocalDate) -> Result<PeriodReport>,
     onExportCsv: (android.net.Uri, PeriodReport) -> Unit,
     onExportPdf: (android.net.Uri, PeriodReport) -> Unit
@@ -99,15 +113,16 @@ fun ReportsScreen(
     val context = LocalContext.current
     val today = remember { MoneyAndDate.todayDhaka() }
     var activeTab by remember { mutableStateOf(ReportTab.MONTHLY) }
+    var selectedYear by remember(selectedMonth) { mutableIntStateOf(selectedMonth.year) }
     var customFrom by remember { mutableStateOf(today.withDayOfMonth(1)) }
     var customTo by remember { mutableStateOf(today) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
 
-    val (fromDate, toDate) = remember(activeTab, customFrom, customTo, today) {
+    val (fromDate, toDate) = remember(activeTab, selectedMonth, selectedYear, customFrom, customTo, today) {
         when (activeTab) {
             ReportTab.DAILY -> today to today
-            ReportTab.MONTHLY -> MoneyAndDate.monthRange(today)
-            ReportTab.YEARLY -> MoneyAndDate.yearRange(today)
+            ReportTab.MONTHLY -> selectedMonth.atDay(1) to selectedMonth.atEndOfMonth()
+            ReportTab.YEARLY -> LocalDate.of(selectedYear, 1, 1) to LocalDate.of(selectedYear, 12, 31)
             ReportTab.CUSTOM -> customFrom to customTo
         }
     }
@@ -144,6 +159,41 @@ fun ReportsScreen(
             }
         }
 
+        if (activeTab == ReportTab.MONTHLY) {
+            item {
+                MonthSelectorBar(
+                    selectedMonth = selectedMonth,
+                    language = language,
+                    onSelectMonth = onSelectMonth
+                )
+            }
+        }
+
+        if (activeTab == ReportTab.YEARLY) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { selectedYear -= 1 }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous year", tint = EmeraldDeep)
+                        }
+                        Text(selectedYear.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                        IconButton(onClick = { selectedYear += 1 }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next year", tint = EmeraldDeep)
+                        }
+                    }
+                }
+            }
+        }
+
         if (activeTab == ReportTab.CUSTOM) {
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,6 +215,30 @@ fun ReportsScreen(
 
         val rep = report
         if (rep != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val msg = if (activeTab == ReportTab.MONTHLY) {
+                        val prevLabel = formatMonthLabel(selectedMonth.minusMonths(1), language)
+                        val currLabel = formatMonthLabel(selectedMonth, language)
+                        if (language == AppLanguage.BN) {
+                            "$prevLabel-এর শেষ জের ${MoneyAndDate.formatPoisha(rep.openingBalancePoisha)} স্বয়ংক্রিয়ভাবে $currLabel-এ যোগ হয়েছে (আয়-খরচ শুধু $currLabel-এর আলাদা হিসাব)।"
+                        } else {
+                            "Closing balance from $prevLabel (${MoneyAndDate.formatPoisha(rep.openingBalancePoisha)}) carries over into $currLabel. Income & expenses below are for $currLabel only."
+                        }
+                    } else {
+                        if (language == AppLanguage.BN) {
+                            "শুরুর জের: ${MoneyAndDate.formatPoisha(rep.openingBalancePoisha)} → শেষ জের: ${MoneyAndDate.formatPoisha(rep.closingBalancePoisha)}"
+                        } else {
+                            "Opening carry-over: ${MoneyAndDate.formatPoisha(rep.openingBalancePoisha)} → Closing: ${MoneyAndDate.formatPoisha(rep.closingBalancePoisha)}"
+                        }
+                    }
+                    Text(msg, style = MaterialTheme.typography.labelMedium, color = EmeraldDeep, modifier = Modifier.padding(12.dp))
+                }
+            }
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -348,10 +422,12 @@ fun SettingsScreen(
     onVerifyIntegrity: () -> Unit,
     onOpenCategories: () -> Unit,
     onOpenBackupRestore: () -> Unit,
-    onOpenBuild: () -> Unit
+    onOpenBuild: () -> Unit,
+    onResetAllToZero: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showPinDialog by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) }) { pad ->
         LazyColumn(
@@ -455,12 +531,41 @@ fun SettingsScreen(
                 }
             }
             item {
+                OutlinedButton(
+                    onClick = { showResetDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, ExpenseRed.copy(alpha = 0.6f))
+                ) {
+                    Icon(Icons.Default.DeleteForever, null, tint = ExpenseRed)
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.resetAllZero, color = ExpenseRed)
+                }
+            }
+            item {
                 Text("Recent Audit Trail", style = MaterialTheme.typography.titleMedium)
             }
             items(auditLogs.take(15), key = { it.id }) { log ->
                 Text("• [${log.action}] ${log.summary}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text(strings.resetAllZero) },
+            text = { Text(strings.resetAllConfirm) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetAllToZero()
+                        showResetDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = { TextButton(onClick = { showResetDialog = false }) { Text(strings.cancel) } }
+        )
     }
 
     if (showPinDialog) {
@@ -494,18 +599,30 @@ fun BackupRestoreScreen(
     onBack: () -> Unit,
     onExportBackup: (android.net.Uri) -> Unit,
     onRestoreBackup: (android.net.Uri) -> Unit,
+    onDeleteBackupFile: (android.net.Uri) -> Unit = {},
+    onResetAllToZero: () -> Unit = {},
     onLoadDec2026Opening: () -> Unit = {}
 ) {
+    var pendingDeleteBackupUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var showResetDialog by remember { mutableStateOf(false) }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) onExportBackup(uri)
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onRestoreBackup(uri)
     }
+    val deleteBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingDeleteBackupUri = uri
+    }
 
     Scaffold(topBar = { HisabTopBar(strings.backupRestoreTitle, onBack = onBack) }) { pad ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(pad).padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Card(
@@ -514,9 +631,9 @@ fun BackupRestoreScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("100% Offline SAF Backup", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                    Text("100% Offline SAF Backup & Delete", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                     Text(
-                        "Export your entire SQLite ledger (Accounts, Categories, People, Loan Funds, Transactions, Double-Entry Ledger, Planned Items, Audit Logs) to a portable JSON file anywhere on your phone, SD card, or Google Drive.",
+                        "Export your entire SQLite ledger to JSON, restore from any backup file, delete an old backup JSON file from storage, or reset all data to ৳0.00.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -546,12 +663,68 @@ fun BackupRestoreScreen(
             }
 
             OutlinedButton(
+                onClick = { deleteBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                border = BorderStroke(1.dp, ExpenseRed.copy(alpha = 0.55f))
+            ) {
+                Icon(Icons.Default.Delete, null, tint = ExpenseRed)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.deleteBackupFile, color = ExpenseRed)
+            }
+
+            Button(
+                onClick = { showResetDialog = true },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed, contentColor = Color.White)
+            ) {
+                Icon(Icons.Default.DeleteForever, null)
+                Spacer(Modifier.width(8.dp))
+                Text(strings.resetAllZero)
+            }
+
+            OutlinedButton(
                 onClick = onLoadDec2026Opening,
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
                 Text(strings.startDec2026Btn)
             }
         }
+    }
+
+    pendingDeleteBackupUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteBackupUri = null },
+            title = { Text(strings.deleteBackupFile) },
+            text = { Text("Delete the selected backup file from your device storage?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteBackupFile(uri)
+                        pendingDeleteBackupUri = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteBackupUri = null }) { Text(strings.cancel) } }
+        )
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text(strings.resetAllZero) },
+            text = { Text(strings.resetAllConfirm) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetAllToZero()
+                        showResetDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = { TextButton(onClick = { showResetDialog = false }) { Text(strings.cancel) } }
+        )
     }
 }
 
@@ -651,7 +824,7 @@ fun BuildInfoScreen(
                         Text("Application Build Details", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                         BuildRow("App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Version", "1.4.1 (Build 6)")
+                        BuildRow("Version", "1.5.0 (Build 7)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow("Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

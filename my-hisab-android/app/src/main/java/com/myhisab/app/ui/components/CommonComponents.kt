@@ -14,22 +14,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,11 +53,16 @@ import com.myhisab.app.data.local.entity.CategoryEntity
 import com.myhisab.app.data.local.entity.PersonEntity
 import com.myhisab.app.data.local.entity.TransactionEntity
 import com.myhisab.app.domain.engine.MoneyAndDate
+import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.domain.model.TransactionType
 import com.myhisab.app.ui.theme.DebtAmber
 import com.myhisab.app.ui.theme.EmeraldDeep
 import com.myhisab.app.ui.theme.ExpenseRed
 import com.myhisab.app.ui.theme.TransferBlue
+import java.time.Month
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -186,9 +203,9 @@ fun TransactionRowCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (!tx.isOpeningRecord && (onEdit != null || onDelete != null)) {
+            if ((onEdit != null && !tx.isOpeningRecord) || onDelete != null) {
                 Row {
-                    if (onEdit != null) {
+                    if (onEdit != null && !tx.isOpeningRecord) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
                         }
@@ -201,5 +218,133 @@ fun TransactionRowCard(
                 }
             }
         }
+    }
+}
+
+private val BN_MONTHS = listOf(
+    "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+    "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
+)
+
+fun formatMonthLabel(ym: YearMonth, language: AppLanguage): String {
+    return if (language == AppLanguage.BN) {
+        "${BN_MONTHS[ym.monthValue - 1]} ${ym.year}"
+    } else {
+        "${ym.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${ym.year}"
+    }
+}
+
+@Composable
+fun MonthSelectorBar(
+    selectedMonth: YearMonth,
+    language: AppLanguage,
+    onSelectMonth: (YearMonth) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showPicker by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { onSelectMonth(selectedMonth.minusMonths(1)) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month", tint = EmeraldDeep)
+            }
+            Row(
+                modifier = Modifier
+                    .clickable { showPicker = true }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp))
+                Text(
+                    text = formatMonthLabel(selectedMonth, language),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldDeep
+                )
+            }
+            IconButton(onClick = { onSelectMonth(selectedMonth.plusMonths(1)) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month", tint = EmeraldDeep)
+            }
+        }
+    }
+
+    if (showPicker) {
+        var pickerYear by remember(selectedMonth) { mutableIntStateOf(selectedMonth.year) }
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { pickerYear -= 1 }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous year")
+                    }
+                    Text(
+                        pickerYear.toString(),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldDeep
+                    )
+                    IconButton(onClick = { pickerYear += 1 }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next year")
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0 until 4).forEach { rowIdx ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (1..3).forEach { colIdx ->
+                                val monthNum = rowIdx * 3 + colIdx
+                                val ym = YearMonth.of(pickerYear, monthNum)
+                                val shortLabel = if (language == AppLanguage.BN) {
+                                    BN_MONTHS[monthNum - 1].take(4)
+                                } else {
+                                    Month.of(monthNum).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                                }
+                                FilterChip(
+                                    selected = ym == selectedMonth,
+                                    onClick = {
+                                        onSelectMonth(ym)
+                                        showPicker = false
+                                    },
+                                    label = { Text(shortLabel, maxLines = 1) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                val todayYm = YearMonth.from(MoneyAndDate.todayDhaka())
+                TextButton(onClick = {
+                    onSelectMonth(todayYm)
+                    showPicker = false
+                }) {
+                    Text(if (language == AppLanguage.BN) "চলতি মাস" else "Current Month")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) {
+                    Text(if (language == AppLanguage.BN) "বন্ধ" else "Close")
+                }
+            }
+        )
     }
 }

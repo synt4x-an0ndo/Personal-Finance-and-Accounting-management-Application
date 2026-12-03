@@ -261,20 +261,20 @@ fun OnboardingScreen(
         }
 
         Button(
-            onClick = onStartDec2026,
+            onClick = onStartClean,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep)
         ) {
-            Text(strings.startDec2026Btn, fontWeight = FontWeight.SemiBold)
+            Text(strings.startEmptyBtn, fontWeight = FontWeight.SemiBold)
         }
 
         OutlinedButton(
-            onClick = onStartClean,
+            onClick = onStartDec2026,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Text(strings.startEmptyBtn, fontWeight = FontWeight.SemiBold)
+            Text(strings.startDec2026Btn, fontWeight = FontWeight.SemiBold)
         }
     }
 }

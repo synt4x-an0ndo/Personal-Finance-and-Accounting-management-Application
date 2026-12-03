@@ -116,6 +116,9 @@ data class MonthlyBarPoint(
 )
 
 data class DashboardSnapshot(
+    val selectedMonth: YearMonth,
+    val selectedMonthOpeningBalancePoisha: Long,
+    val selectedMonthClosingBalancePoisha: Long,
     val totalAvailableBalancePoisha: Long,
     val ownMoneyBalancePoisha: Long,
     val restrictedFundRemainingPoisha: Long,
@@ -666,9 +669,6 @@ class AccountingEngine {
     suspend fun deleteTransaction(store: LedgerStore, transactionId: Long) {
         val existing = store.getTransactions().firstOrNull { it.id == transactionId }
             ?: throw IllegalArgumentException("Transaction not found.")
-        if (existing.type == TransactionType.OPENING_BALANCE || existing.type == TransactionType.OPENING_LIABILITY) {
-            throw IllegalArgumentException("Opening records cannot be deleted directly.")
-        }
         store.deleteFundMovementsForTransaction(transactionId)
         store.deleteLedgerEntriesForTransaction(transactionId)
         store.deleteTransaction(transactionId)
@@ -678,6 +678,32 @@ class AccountingEngine {
                 transactionId = null,
                 action = "DELETE",
                 summary = "Deleted ${existing.type.name}: ${existing.description} (${MoneyAndDate.formatPoisha(existing.amountPoisha)})"
+            )
+        )
+    }
+
+    suspend fun resetAllToZero(store: LedgerStore) {
+        ensureSeedCategories(store)
+        store.insertAccount(
+            AccountEntity(
+                name = "Cash in Hand",
+                type = AccountType.CASH,
+                openingBalancePoisha = 0L,
+                isDefault = true
+            )
+        )
+        store.insertAccount(
+            AccountEntity(
+                name = "Bank Account",
+                type = AccountType.BANK,
+                openingBalancePoisha = 0L,
+                isDefault = false
+            )
+        )
+        store.insertAuditLog(
+            AuditLogEntity(
+                action = "RESET",
+                summary = "All balances, transactions, debts, and funds reset to ৳0.00"
             )
         )
     }
@@ -859,7 +885,11 @@ class AccountingEngine {
         )
     }
 
-    suspend fun computeDashboard(store: LedgerStore, referenceDate: LocalDate = MoneyAndDate.todayDhaka()): DashboardSnapshot {
+    suspend fun computeDashboard(
+        store: LedgerStore,
+        referenceDate: LocalDate = MoneyAndDate.todayDhaka(),
+        selectedMonth: YearMonth = YearMonth.from(referenceDate)
+    ): DashboardSnapshot {
         val accounts = store.getAccounts()
         val categories = store.getCategories()
         val people = store.getPeople()
@@ -891,9 +921,19 @@ class AccountingEngine {
         val outstandingReceivables = entries.filter { it.code == LedgerCode.RECEIVABLE }.sumOf { it.debitPoisha - it.creditPoisha }
         val netWorth = totalAvailable + outstandingReceivables - outstandingDebt
 
-        val (monthStart, monthEnd) = MoneyAndDate.monthRange(referenceDate)
+        val monthStart = selectedMonth.atDay(1)
+        val monthEnd = selectedMonth.atEndOfMonth()
         val monthStartMs = MoneyAndDate.dateToStartMillis(monthStart)
         val monthEndMs = MoneyAndDate.dateToEndMillis(monthEnd)
+        val txTimeMap = transactions.associate { it.id to it.occurredAtMillis }
+
+        val selectedMonthOpeningBalance = entries
+            .filter { e -> e.accountId != null && (txTimeMap[e.transactionId] ?: Long.MAX_VALUE) < monthStartMs }
+            .sumOf { it.debitPoisha - it.creditPoisha }
+        val selectedMonthClosingBalance = entries
+            .filter { e -> e.accountId != null && (txTimeMap[e.transactionId] ?: Long.MAX_VALUE) <= monthEndMs }
+            .sumOf { it.debitPoisha - it.creditPoisha }
+
         val monthTxs = transactions.filter { it.occurredAtMillis in monthStartMs..monthEndMs }
         val monthIncome = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPoisha }
         val monthExpenses = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPoisha }
@@ -943,8 +983,8 @@ class AccountingEngine {
             )
         }
 
-        // Charts
-        val currentYm = YearMonth.from(referenceDate)
+        // Charts anchored around selectedMonth (or referenceDate for last 7 days when viewing current month)
+        val currentYm = selectedMonth
         val monthlyChart = (5 downTo 0).map { offset ->
             val ym = currentYm.minusMonths(offset.toLong())
             val start = MoneyAndDate.dateToStartMillis(ym.atDay(1))
@@ -957,8 +997,9 @@ class AccountingEngine {
             )
         }
 
+        val dailyAnchor = if (selectedMonth == YearMonth.from(referenceDate)) referenceDate else selectedMonth.atEndOfMonth()
         val dailySpendingChart = (6 downTo 0).map { offset ->
-            val d = referenceDate.minusDays(offset.toLong())
+            val d = dailyAnchor.minusDays(offset.toLong())
             val start = MoneyAndDate.dateToStartMillis(d)
             val end = MoneyAndDate.dateToEndMillis(d)
             val spent = transactions
@@ -967,7 +1008,7 @@ class AccountingEngine {
             ChartSlice(label = d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }, valuePoisha = spent)
         }
 
-        val expenseByCategoryChart = transactions
+        val expenseByCategoryChart = monthTxs
             .filter { it.type == TransactionType.EXPENSE && it.categoryId != null }
             .groupBy { it.categoryId!! }
             .map { (catId, txs) ->
@@ -984,12 +1025,20 @@ class AccountingEngine {
             .filter { it.remainingDebtPoisha > 0L }
             .map { ChartSlice(label = it.person.name, valuePoisha = it.remainingDebtPoisha) }
 
-        val elapsedDays = referenceDate.dayOfMonth.coerceAtLeast(1).toLong()
+        val todayYm = YearMonth.from(referenceDate)
+        val elapsedDays = when {
+            selectedMonth == todayYm -> referenceDate.dayOfMonth.coerceAtLeast(1).toLong()
+            selectedMonth.isBefore(todayYm) -> selectedMonth.lengthOfMonth().toLong()
+            else -> 1L
+        }
         val dailyAverage = monthExpenses / elapsedDays
         val restrictedFundRemaining = fundSummaries.sumOf { it.remainingPoisha }.coerceAtLeast(0L)
         val ownMoneyBalance = totalAvailable - restrictedFundRemaining
 
         return DashboardSnapshot(
+            selectedMonth = selectedMonth,
+            selectedMonthOpeningBalancePoisha = selectedMonthOpeningBalance,
+            selectedMonthClosingBalancePoisha = selectedMonthClosingBalance,
             totalAvailableBalancePoisha = totalAvailable,
             ownMoneyBalancePoisha = ownMoneyBalance,
             restrictedFundRemainingPoisha = restrictedFundRemaining,
