@@ -37,11 +37,9 @@ npm run build
 
 A 100% offline native Kotlin + Jetpack Compose + Room SQLite Android app (`com.myhisab.app`) built by **Gazi Mohammad Anondo (`synt4x-an0ndo`)** is available in [`my-hisab-android/`](./my-hisab-android):
 
-- **GitHub Releases (1-Click Download):** [`Releases → my-hisab-v1.3.0`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/releases/download/my-hisab-v1.3.0/my-hisab-v1.3.0-release.apk)
-- **Direct Signed Release APK (`2.2 MB`, recommended):** [`public/downloads/my-hisab-v1.3.0-release.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.3.0-release.apk) (also at `my-hisab-android/apk/my-hisab-v1.3.0-release.apk`)
-- **Debug APK (`19 MB`):** [`public/downloads/my-hisab-v1.3.0-debug.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.3.0-debug.apk) (also at `my-hisab-android/apk/my-hisab-v1.3.0-debug.apk`)
-- **Legacy Capacitor Web-Wrapper APK (`v1.0.0`):** [`public/downloads/ledger-personal-finance-v1.0.0.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/ledger-personal-finance-v1.0.0.apk)
-- When running the web app (`npm run dev` / `npm run start`), you can also download **My Hisab APK v1.3.0** directly from the sidebar/header button.
+- **Direct Signed Release APK (`2.3 MB`):** [`public/downloads/my-hisab-v1.3.0-release.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.3.0-release.apk) (also at `my-hisab-android/apk/my-hisab-v1.3.0-release.apk`)
+- **GitHub Releases:** [`Releases → my-hisab-v1.3.0`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/releases/download/my-hisab-v1.3.0/my-hisab-v1.3.0-release.apk)
+- When running the web app (`npm run dev` / `npm run start`), you can also download **My Hisab APK v1.3.0** directly from the sidebar/header button (`/api/apk`).
 
 ### Building My Hisab from `my-hisab-android/`
 

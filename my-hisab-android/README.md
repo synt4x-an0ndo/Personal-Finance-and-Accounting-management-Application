@@ -32,9 +32,8 @@ cd my-hisab-android
 ./gradlew assembleRelease --no-daemon --max-workers=1
 ```
 
-## Pre-built Installable APKs
-- **Signed Release APK** (`2.2 MB`, R8 minified): `my-hisab-android/apk/my-hisab-v1.3.0-release.apk`
-- **Debug APK** (`19 MB`): `my-hisab-android/apk/my-hisab-v1.3.0-debug.apk`
+## Pre-built Installable APK
+- **Signed Release APK** (`2.3 MB`, R8 minified, v1+v2+v3 signed): `my-hisab-android/apk/my-hisab-v1.3.0-release.apk`
 
 ### Installing on Android
 1. Copy `my-hisab-v1.3.0-release.apk` to your Android device (Android 7.0 / API 24 or newer).

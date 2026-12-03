@@ -26,6 +26,9 @@ android {
                 storePassword = System.getenv("MYHISAB_STORE_PASSWORD") ?: "MyHisab@2026"
                 keyAlias = System.getenv("MYHISAB_KEY_ALIAS") ?: "myhisab"
                 keyPassword = System.getenv("MYHISAB_KEY_PASSWORD") ?: "MyHisab@2026"
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
