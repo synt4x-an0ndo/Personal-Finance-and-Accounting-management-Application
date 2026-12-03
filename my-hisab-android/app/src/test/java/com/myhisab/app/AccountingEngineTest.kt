@@ -453,4 +453,63 @@ class AccountingEngineTest {
         assertEquals("Internet", engine.suggestCategory("Monthly wifi bill", CategoryType.EXPENSE, cats)?.name)
         assertEquals("Freelancing", engine.suggestCategory("Upwork payout", CategoryType.INCOME, cats)?.name)
     }
+
+    @Test
+    fun test14_cashAndBankSeparatedAndOwnMoneyExcludesLoanFunds() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        engine.ensureDefaultCashAccount(store)
+
+        val accounts = store.getAccounts()
+        val cashAcc = accounts.first { it.type == AccountType.CASH }
+        val bankAcc = accounts.first { it.type == AccountType.BANK }
+
+        // Put 19,000 in Bank (not income)
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.OTHER_DEPOSIT,
+                amountText = "19000",
+                dateDdMmYyyy = "03-12-2026",
+                description = "Initial bank balance",
+                accountId = bankAcc.id
+            )
+        )
+
+        // Borrow 6,000 into Cash (Bank stays 19,000; Own balance stays 19,000)
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.BORROWED,
+                amountText = "6000",
+                dateDdMmYyyy = "04-12-2026",
+                description = "Cash loan from Jasmine",
+                accountId = cashAcc.id,
+                personName = "Jasmine",
+                fundName = "Jasmine Loan Fund"
+            )
+        )
+
+        // Record 8,000 Debt-Only liability (does NOT add to Bank or Cash)
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.OPENING_LIABILITY,
+                amountText = "8000",
+                dateDdMmYyyy = "04-12-2026",
+                description = "Previous debt to Mother",
+                personName = "Mother",
+                isOpeningRecord = false
+            )
+        )
+
+        val snap = engine.computeDashboard(store, LocalDate.of(2026, 12, 4))
+        assertEquals(1_900_000L, snap.bankBalancePoisha) // Bank untouched at 19,000
+        assertEquals(600_000L, snap.cashBalancePoisha) // Cash holds 6,000 loan
+        assertEquals(600_000L, snap.restrictedFundRemainingPoisha) // Loan fund = 6,000
+        assertEquals(1_900_000L, snap.ownMoneyBalancePoisha) // Own cash & bank = 19,000 (excludes 6,000 loan fund!)
+        assertEquals(1_400_000L, snap.outstandingDebtPoisha) // Total debt = 6,000 + 8,000 = 14,000
+        assertEquals(1_400_000L, snap.totalBorrowedPoisha)
+        assertTrue(engine.verifyIntegrity(store).isBalanced)
+    }
 }

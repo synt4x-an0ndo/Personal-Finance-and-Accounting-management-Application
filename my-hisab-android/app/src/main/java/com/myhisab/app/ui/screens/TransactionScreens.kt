@@ -189,6 +189,7 @@ fun TransactionFormScreen(
     val hasMathOperators = remember(amount) {
         amount.any { it in setOf('+', '-', '*', '×', 'x', '/', '÷', '(') }
     }
+    var addBorrowToAccount by remember(editingTransaction) { mutableStateOf(true) }
 
     val title = when (txType) {
         TransactionType.INCOME -> if (editingTransaction != null) "Edit Income" else strings.addIncome
@@ -292,6 +293,22 @@ fun TransactionFormScreen(
                 )
             }
 
+            if (txType == TransactionType.BORROWED && editingTransaction == null) {
+                Text("Where should this borrowed money go?", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = addBorrowToAccount,
+                        onClick = { addBorrowToAccount = true },
+                        label = { Text("Add to Account (Cash/Bank)") }
+                    )
+                    FilterChip(
+                        selected = !addBorrowToAccount,
+                        onClick = { addBorrowToAccount = false },
+                        label = { Text("Debt Only (Don't add to Bank/Cash)") }
+                    )
+                }
+            }
+
             if (txType == TransactionType.ACCOUNT_TRANSFER || txType == TransactionType.SAVINGS_ALLOCATION) {
                 AccountDropdown(
                     label = strings.fromAccount,
@@ -305,7 +322,7 @@ fun TransactionFormScreen(
                     selectedId = toAccountId,
                     onSelect = { toAccountId = it }
                 )
-            } else {
+            } else if (!(txType == TransactionType.BORROWED && !addBorrowToAccount)) {
                 AccountDropdown(
                     label = strings.account,
                     accounts = accounts,
@@ -393,7 +410,7 @@ fun TransactionFormScreen(
                 }
             }
 
-            if (txType == TransactionType.BORROWED) {
+            if (txType == TransactionType.BORROWED && addBorrowToAccount) {
                 OutlinedTextField(
                     value = fundName,
                     onValueChange = { fundName = it },
@@ -465,14 +482,18 @@ fun TransactionFormScreen(
                                 }
                             }
                             else -> {
+                                val effectiveBorrowDebtOnly = txType == TransactionType.BORROWED && !addBorrowToAccount
                                 val acc = accounts.firstOrNull { it.account.id == accountId }
-                                val delta = when (txType) {
-                                    TransactionType.INCOME, TransactionType.BORROWED, TransactionType.RECEIVABLE_COLLECTION, TransactionType.OTHER_DEPOSIT -> evaluatedPoisha
-                                    TransactionType.EXPENSE, TransactionType.LENT, TransactionType.DEBT_REPAYMENT -> -evaluatedPoisha
+                                val delta = when {
+                                    effectiveBorrowDebtOnly -> 0L
+                                    txType in setOf(TransactionType.INCOME, TransactionType.BORROWED, TransactionType.RECEIVABLE_COLLECTION, TransactionType.OTHER_DEPOSIT) -> evaluatedPoisha
+                                    txType in setOf(TransactionType.EXPENSE, TransactionType.LENT, TransactionType.DEBT_REPAYMENT) -> -evaluatedPoisha
                                     else -> 0L
                                 }
-                                if (acc != null) {
+                                if (acc != null && !effectiveBorrowDebtOnly) {
                                     Text("${acc.account.name}: ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)} -> ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha + delta)}", style = MaterialTheme.typography.bodyMedium)
+                                } else if (effectiveBorrowDebtOnly) {
+                                    Text("Bank & Cash balances stay unchanged", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 val chosenFund = funds.firstOrNull { it.fund.id == selectedFundId }
                                 if (chosenFund != null) {
@@ -494,17 +515,20 @@ fun TransactionFormScreen(
             Spacer(Modifier.height(6.dp))
             Button(
                 onClick = {
-                    val autoFund = if (txType == TransactionType.BORROWED && fundName.isBlank() && personName.isNotBlank()) {
+                    val effectiveType = if (txType == TransactionType.BORROWED && !addBorrowToAccount) {
+                        TransactionType.OPENING_LIABILITY
+                    } else txType
+                    val autoFund = if (effectiveType == TransactionType.BORROWED && fundName.isBlank() && personName.isNotBlank()) {
                         "${personName.trim()} Loan Fund"
-                    } else fundName
+                    } else if (effectiveType == TransactionType.BORROWED) fundName else ""
                     onSubmit(
                         TransactionRequest(
                             id = editingTransaction?.id,
-                            type = txType,
+                            type = effectiveType,
                             amountText = amount,
                             dateDdMmYyyy = dateText,
                             description = description.ifBlank { title },
-                            accountId = accountId,
+                            accountId = if (effectiveType == TransactionType.OPENING_LIABILITY) null else accountId,
                             fromAccountId = fromAccountId,
                             toAccountId = toAccountId,
                             categoryId = categoryId,
@@ -513,7 +537,8 @@ fun TransactionFormScreen(
                             fundId = selectedFundId,
                             incomeSource = incomeSource,
                             notes = notes,
-                            attachmentUri = attachmentUri
+                            attachmentUri = attachmentUri,
+                            isOpeningRecord = false
                         )
                     )
                 },
@@ -537,21 +562,37 @@ private fun AccountDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = accounts.firstOrNull { it.account.id == selectedId }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        OutlinedTextField(
-            value = selected?.let { "${it.account.name} (${MoneyAndDate.formatPoisha(it.currentBalancePoisha)})" } ?: "",
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth()
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            accounts.forEach { acc ->
-                DropdownMenuItem(
-                    text = { Text("${acc.account.name} — ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)}") },
-                    onClick = { onSelect(acc.account.id); expanded = false }
-                )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+            OutlinedTextField(
+                value = selected?.let { "${it.account.name} (${MoneyAndDate.formatPoisha(it.currentBalancePoisha)})" } ?: "",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(label) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+                modifier = Modifier.menuAnchor().fillMaxWidth()
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                accounts.forEach { acc ->
+                    DropdownMenuItem(
+                        text = { Text("${acc.account.name} — ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)}") },
+                        onClick = { onSelect(acc.account.id); expanded = false }
+                    )
+                }
+            }
+        }
+        if (accounts.size > 1) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                accounts.forEach { acc ->
+                    FilterChip(
+                        selected = acc.account.id == selectedId,
+                        onClick = { onSelect(acc.account.id) },
+                        label = { Text("${acc.account.name} (${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)})") }
+                    )
+                }
             }
         }
     }

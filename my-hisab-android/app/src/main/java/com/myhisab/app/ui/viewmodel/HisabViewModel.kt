@@ -72,6 +72,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val _integrityReport = MutableStateFlow<IntegrityReport?>(null)
     val integrityReport: StateFlow<IntegrityReport?> = _integrityReport.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            runCatching { repo.initializeEmptyLedger() }
+        }
+    }
+
     fun clearStatus() {
         _statusMessage.value = null
     }

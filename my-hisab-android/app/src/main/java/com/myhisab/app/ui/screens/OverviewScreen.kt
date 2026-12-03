@@ -139,9 +139,9 @@ fun OverviewScreen(
                         .padding(18.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(strings.totalAvailableBalance, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                        Text(strings.ownMoneyBalance, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                         Text(
-                            MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha),
+                            MoneyAndDate.formatPoisha(snap.ownMoneyBalancePoisha),
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White
                         )
@@ -155,10 +155,15 @@ fun OverviewScreen(
                                 Text(MoneyAndDate.formatPoisha(snap.bankBalancePoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(strings.netWorth, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
-                                Text(MoneyAndDate.formatPoisha(snap.netWorthPoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(strings.loanFundsBalance, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+                                Text(MoneyAndDate.formatPoisha(snap.restrictedFundRemainingPoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
                             }
                         }
+                        Text(
+                            "${strings.totalPhysicalBalance}: ${MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha)}  •  ${strings.netWorth}: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
                     }
                 }
             }
@@ -174,6 +179,7 @@ fun OverviewScreen(
             ) {
                 AssistChip(onClick = { onNavigateForm(TransactionType.INCOME) }, label = { Text(strings.addIncome) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.EXPENSE) }, label = { Text(strings.addExpense) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.OTHER_DEPOSIT) }, label = { Text("Add Bank/Cash Balance") }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.ACCOUNT_TRANSFER) }, label = { Text(strings.transferMoney) }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.BORROWED) }, label = { Text(strings.borrowMoney) }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.LENT) }, label = { Text(strings.lendMoney) })

@@ -117,6 +117,8 @@ data class MonthlyBarPoint(
 
 data class DashboardSnapshot(
     val totalAvailableBalancePoisha: Long,
+    val ownMoneyBalancePoisha: Long,
+    val restrictedFundRemainingPoisha: Long,
     val cashBalancePoisha: Long,
     val bankBalancePoisha: Long,
     val totalIncomePoisha: Long,
@@ -219,21 +221,32 @@ class AccountingEngine {
     }
 
     suspend fun ensureDefaultCashAccount(store: LedgerStore): AccountEntity {
-        val accounts = store.getAccounts()
-        val picked = accounts.firstOrNull { it.isDefault }
-            ?: accounts.firstOrNull { it.name.equals("Cash in Hand", ignoreCase = true) }
-            ?: accounts.firstOrNull { it.type == AccountType.CASH }
-            ?: accounts.firstOrNull()
-        if (picked != null) return picked
-        val id = store.insertAccount(
-            AccountEntity(
-                name = "Cash in Hand",
-                type = AccountType.CASH,
-                openingBalancePoisha = 0L,
-                isDefault = true
+        val initial = store.getAccounts()
+        if (initial.none { it.type == AccountType.CASH } && initial.none { it.isDefault }) {
+            store.insertAccount(
+                AccountEntity(
+                    name = "Cash in Hand",
+                    type = AccountType.CASH,
+                    openingBalancePoisha = 0L,
+                    isDefault = true
+                )
             )
-        )
-        return store.getAccounts().first { it.id == id }
+        }
+        if (store.getAccounts().none { it.type == AccountType.BANK }) {
+            store.insertAccount(
+                AccountEntity(
+                    name = "Bank Account",
+                    type = AccountType.BANK,
+                    openingBalancePoisha = 0L,
+                    isDefault = false
+                )
+            )
+        }
+        val refreshed = store.getAccounts()
+        return refreshed.firstOrNull { it.isDefault }
+            ?: refreshed.firstOrNull { it.name.equals("Cash in Hand", ignoreCase = true) }
+            ?: refreshed.firstOrNull { it.type == AccountType.CASH }
+            ?: refreshed.first()
     }
 
     suspend fun createAccount(
@@ -569,7 +582,7 @@ class AccountingEngine {
                 description = description,
                 notes = request.notes.trim(),
                 attachmentUri = request.attachmentUri.trim(),
-                isOpeningRecord = request.isOpeningRecord || request.type == TransactionType.OPENING_BALANCE || request.type == TransactionType.OPENING_LIABILITY,
+                isOpeningRecord = request.isOpeningRecord || request.type == TransactionType.OPENING_BALANCE,
                 createdAt = now,
                 updatedAt = now
             )
@@ -864,7 +877,9 @@ class AccountingEngine {
 
         val totalIncome = transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPoisha }
         val totalExpenses = transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPoisha }
-        val totalBorrowed = transactions.filter { it.type == TransactionType.BORROWED && !it.isOpeningRecord }.sumOf { it.amountPoisha }
+        val totalBorrowed = transactions.filter {
+            (it.type == TransactionType.BORROWED || it.type == TransactionType.OPENING_LIABILITY) && !it.isOpeningRecord
+        }.sumOf { it.amountPoisha }
         val totalLent = transactions.filter { it.type == TransactionType.LENT }.sumOf { it.amountPoisha }
 
         val outstandingDebt = entries.filter { it.code == LedgerCode.LIABILITY }.sumOf { it.creditPoisha - it.debitPoisha }
@@ -966,9 +981,13 @@ class AccountingEngine {
 
         val elapsedDays = referenceDate.dayOfMonth.coerceAtLeast(1).toLong()
         val dailyAverage = monthExpenses / elapsedDays
+        val restrictedFundRemaining = fundSummaries.sumOf { it.remainingPoisha }.coerceAtLeast(0L)
+        val ownMoneyBalance = totalAvailable - restrictedFundRemaining
 
         return DashboardSnapshot(
             totalAvailableBalancePoisha = totalAvailable,
+            ownMoneyBalancePoisha = ownMoneyBalance,
+            restrictedFundRemainingPoisha = restrictedFundRemaining,
             cashBalancePoisha = cashBalance,
             bankBalancePoisha = bankBalance,
             totalIncomePoisha = totalIncome,
