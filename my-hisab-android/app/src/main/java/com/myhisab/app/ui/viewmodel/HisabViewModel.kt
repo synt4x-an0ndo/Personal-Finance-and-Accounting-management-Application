@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,29 +43,36 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = HisabRepository(db, engine)
     val prefs = UserPreferences(application)
 
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
     val prefsState: StateFlow<UserPrefsState> = prefs.stateFlow
+        .catch { emit(UserPrefsState()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPrefsState())
 
     val dashboard: StateFlow<DashboardSnapshot?> = repo.dashboardFlow
+        .catch { e -> _statusMessage.value = e.message ?: "Unable to load dashboard." }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val categories: StateFlow<List<CategoryEntity>> = repo.categoriesFlow
+        .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val transactions: StateFlow<List<TransactionEntity>> = repo.transactionsFlow
+        .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val people: StateFlow<List<PersonEntity>> = repo.peopleFlow
+        .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val funds: StateFlow<List<FundEntity>> = repo.fundsFlow
+        .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val auditLogs: StateFlow<List<AuditLogEntity>> = repo.auditLogsFlow
+        .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private val _statusMessage = MutableStateFlow<String?>(null)
-    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     private val _isUnlocked = MutableStateFlow(false)
     val isUnlocked: StateFlow<Boolean> = _isUnlocked.asStateFlow()
@@ -73,7 +81,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     val integrityReport: StateFlow<IntegrityReport?> = _integrityReport.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 repo.initializeEmptyLedger()
             }

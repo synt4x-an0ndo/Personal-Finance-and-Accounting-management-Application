@@ -1,5 +1,6 @@
 package com.myhisab.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -234,7 +235,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             language = prefsState.language,
                             snapshot = dashboard,
                             onPersonClick = { pid -> navController.navigate("debt_detail/$pid") },
-                            onActionForm = { type, person -> navController.navigate("form/${type.name}?txId=-1&person=$person") },
+                            onActionForm = { type, person -> navController.navigate("form/${type.name}?txId=-1&person=${Uri.encode(person)}") },
                             onExecutePlannedItem = vm::executePlannedItem
                         )
                     }
@@ -258,7 +259,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             navArgument("accountId") { type = NavType.LongType; defaultValue = -1L }
                         )
                     ) { entry ->
-                        val type = TransactionType.valueOf(entry.arguments?.getString("type") ?: TransactionType.EXPENSE.name)
+                        val typeArg = entry.arguments?.getString("type") ?: TransactionType.EXPENSE.name
+                        val type = runCatching { TransactionType.valueOf(typeArg) }.getOrDefault(TransactionType.EXPENSE)
                         val txId = entry.arguments?.getLong("txId") ?: -1L
                         val person = entry.arguments?.getString("person").orEmpty()
                         val amount = entry.arguments?.getString("amount").orEmpty()
@@ -324,8 +326,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             categories = categories,
                             people = people,
                             onBack = { navController.popBackStack() },
-                            onRepay = { name -> navController.navigate("form/${TransactionType.DEBT_REPAYMENT.name}?txId=-1&person=$name") },
-                            onCollect = { name -> navController.navigate("form/${TransactionType.RECEIVABLE_COLLECTION.name}?txId=-1&person=$name") }
+                            onRepay = { name -> navController.navigate("form/${TransactionType.DEBT_REPAYMENT.name}?txId=-1&person=${Uri.encode(name)}") },
+                            onCollect = { name -> navController.navigate("form/${TransactionType.RECEIVABLE_COLLECTION.name}?txId=-1&person=${Uri.encode(name)}") }
                         )
                     }
                     composable("categories") {

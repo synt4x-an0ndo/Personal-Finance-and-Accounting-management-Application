@@ -310,7 +310,7 @@ object BackupSerializer {
                 targetDateDdMmYyyy = o.optString("targetDateDdMmYyyy", ""),
                 status = PlannedStatus.valueOf(o.optString("status", "PENDING")),
                 notes = o.optString("notes", ""),
-                linkedTransactionId = if (o.has("linkedTransactionId")) o.getLong("linkedTransactionId") else null,
+                linkedTransactionId = if (o.has("linkedTransactionId") && !o.isNull("linkedTransactionId")) o.getLong("linkedTransactionId") else null,
                 createdAt = o.optLong("createdAt", System.currentTimeMillis())
             )
         }
@@ -320,7 +320,7 @@ object BackupSerializer {
             val o = logArr.getJSONObject(i)
             AuditLogEntity(
                 id = o.getLong("id"),
-                transactionId = if (o.has("transactionId")) o.getLong("transactionId") else null,
+                transactionId = if (o.has("transactionId") && !o.isNull("transactionId")) o.getLong("transactionId") else null,
                 action = o.getString("action"),
                 summary = o.getString("summary"),
                 beforeJson = o.optString("beforeJson", ""),

@@ -581,4 +581,34 @@ class AccountingEngineTest {
         assertEquals(1_050_000L, snap.netWorthPoisha)
         assertTrue(snap.plannedItems.isNotEmpty())
     }
+
+    @Test
+    fun test17_backupSerializerHandlesNullOptionalIds() {
+        val json = """
+            {
+              "app": "MyHisab",
+              "schemaVersion": 1,
+              "accounts": [],
+              "categories": [],
+              "people": [],
+              "funds": [{"id": 1, "name": "F", "sourcePersonId": null}],
+              "transactions": [],
+              "ledgerEntries": [],
+              "fundMovements": [],
+              "plannedItems": [
+                {"id": 1, "itemType": "LIVING_BUDGET", "title": "Budget", "amountPoisha": 1000, "linkedTransactionId": null}
+              ],
+              "auditLogs": [
+                {"id": 1, "transactionId": null, "action": "CREATE", "summary": "Test"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = BackupSerializer.fromJsonString(json)
+        assertEquals(1, parsed.funds.size)
+        assertEquals(null, parsed.funds.first().sourcePersonId)
+        assertEquals(1, parsed.plannedItems.size)
+        assertEquals(null, parsed.plannedItems.first().linkedTransactionId)
+        assertEquals(1, parsed.auditLogs.size)
+        assertEquals(null, parsed.auditLogs.first().transactionId)
+    }
 }

@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.ui.i18n.AppStrings
 import com.myhisab.app.ui.theme.EmeraldDeep
@@ -77,19 +79,25 @@ object BiometricHelper {
         onError: (String) -> Unit
     ) {
         val activity = context.findFragmentActivity()
-        if (activity == null) {
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
             onError("Cannot open biometric prompt from this context.")
             return
         }
 
-        val manager = BiometricManager.from(context)
+        val manager = runCatching { BiometricManager.from(context) }.getOrElse {
+            onError("Biometric service is unavailable on this device.")
+            return
+        }
         val bioOnlyAuth = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK
-        val bioStatus = manager.canAuthenticate(bioOnlyAuth)
+        val bioStatus = runCatching { manager.canAuthenticate(bioOnlyAuth) }
+            .getOrDefault(BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE)
 
         val useDeviceCredFallback =
             bioStatus != BiometricManager.BIOMETRIC_SUCCESS &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                manager.canAuthenticate(bioOnlyAuth or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+                runCatching {
+                    manager.canAuthenticate(bioOnlyAuth or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                }.getOrDefault(BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) == BiometricManager.BIOMETRIC_SUCCESS
 
         if (bioStatus != BiometricManager.BIOMETRIC_SUCCESS && !useDeviceCredFallback) {
             val reason = when (bioStatus) {
@@ -280,8 +288,10 @@ fun AppLockScreen(
     onBiometricSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var pinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var autoPrompted by remember { mutableStateOf(false) }
 
     fun triggerBiometric() {
         errorMsg = null
@@ -295,10 +305,15 @@ fun AppLockScreen(
         )
     }
 
-    LaunchedEffect(biometricEnabled) {
-        if (biometricEnabled) {
+    LaunchedEffect(biometricEnabled, lifecycleOwner) {
+        if (biometricEnabled && !autoPrompted) {
             delay(180)
-            triggerBiometric()
+            lifecycleOwner.lifecycle.withResumed {
+                if (!autoPrompted) {
+                    autoPrompted = true
+                    triggerBiometric()
+                }
+            }
         }
     }
 

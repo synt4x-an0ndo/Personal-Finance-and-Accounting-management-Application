@@ -651,7 +651,7 @@ fun BuildInfoScreen(
                         Text("Application Build Details", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                         BuildRow("App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Version", "1.4.0 (Build 5)")
+                        BuildRow("Version", "1.4.1 (Build 6)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow("Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

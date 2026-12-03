@@ -26,8 +26,11 @@ import com.myhisab.app.domain.model.CategoryType
 import com.myhisab.app.domain.model.PlannedItemType
 import com.myhisab.app.domain.model.PlannedStatus
 import com.myhisab.app.domain.model.TransactionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
@@ -81,9 +84,12 @@ class HisabRepository(
         dao.observeLedgerEntries(),
         dao.observeFundMovements(),
         dao.observePlannedItems()
-    ) { _, _, _, _, _ -> Unit }.map {
-        engine.computeDashboard(store)
-    }
+    ) { _, _, _, _, _ -> Unit }
+        .conflate()
+        .map {
+            db.withTransaction { engine.computeDashboard(store) }
+        }
+        .flowOn(Dispatchers.IO)
 
     suspend fun initializeEmptyLedger() {
         db.withTransaction {
@@ -95,11 +101,14 @@ class HisabRepository(
     suspend fun initializeDec2026OpeningData() {
         db.withTransaction {
             val existingTxs = dao.getAllTransactions()
-            if (existingTxs.isEmpty()) {
-                // Remove auto-created empty placeholder accounts/planned items so Dec 2026 opening data loads cleanly
-                dao.clearPlannedItems()
-                dao.clearAccounts()
+            if (existingTxs.isNotEmpty()) {
+                throw IllegalStateException("Existing transactions already present. Export/restore a backup if you want to reset.")
             }
+            // Remove auto-created empty placeholder rows so Dec 2026 opening data loads cleanly
+            dao.clearPlannedItems()
+            dao.clearFunds()
+            dao.clearPeople()
+            dao.clearAccounts()
             engine.initializeUserOpeningDataDec2026(store)
         }
     }

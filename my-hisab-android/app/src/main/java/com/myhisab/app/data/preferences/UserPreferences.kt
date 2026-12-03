@@ -1,18 +1,25 @@
 package com.myhisab.app.data.preferences
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import java.security.MessageDigest
 
-private val Context.dataStore by preferencesDataStore(name = "my_hisab_prefs")
+private val Context.dataStore by preferencesDataStore(
+    name = "my_hisab_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 data class UserPrefsState(
     val language: AppLanguage = AppLanguage.EN,
@@ -37,7 +44,11 @@ class UserPreferences(private val context: Context) {
         val LAST_COUNTED_DATE = stringPreferencesKey("last_counted_date")
     }
 
-    val stateFlow: Flow<UserPrefsState> = context.dataStore.data.map { prefs ->
+    val stateFlow: Flow<UserPrefsState> = context.dataStore.data
+        .catch { e ->
+            if (e is IOException) emit(emptyPreferences()) else throw e
+        }
+        .map { prefs ->
         val rawCash = prefs[Keys.ACTUAL_CASH_IN_HAND_POISHA]
         UserPrefsState(
             language = prefs[Keys.LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() } ?: AppLanguage.EN,
