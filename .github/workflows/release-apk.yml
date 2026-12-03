@@ -2,8 +2,14 @@ name: Publish My Hisab APK Release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - "public/downloads/my-hisab-*-release.apk"
+      - ".github/workflows/release-apk.yml"
     tags:
       - "my-hisab-v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,10 +21,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Detect release tag
+        id: meta
+        run: |
+          apk_file=$(ls -1 public/downloads/my-hisab-v*-release.apk | head -n 1)
+          base=$(basename "$apk_file")
+          tag="${base%-release.apk}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release with APK assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "My Hisab ${{ github.ref_name }}"
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "My Hisab ${{ steps.meta.outputs.tag }}"
           generate_release_notes: true
           files: |
             public/downloads/my-hisab-*-release.apk

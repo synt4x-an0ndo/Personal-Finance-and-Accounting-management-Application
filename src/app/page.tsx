@@ -474,7 +474,13 @@ export default function Home() {
           </a>
           <div className="mobile-header-meta">
             {!offlineMode && (
-              <a className="mobile-apk-link" href="/downloads/my-hisab-v1.3.0-release.apk" download="my-hisab-v1.3.0-release.apk">
+              <a
+                className="mobile-apk-link"
+                href="/api/apk"
+                download="my-hisab-v1.3.0-release.apk"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 ↓ My Hisab APK
               </a>
             )}
@@ -491,7 +497,13 @@ export default function Home() {
           ))}
         </nav>
         {!offlineMode && (
-          <a className="apk-download-card" href="/downloads/my-hisab-v1.3.0-release.apk" download="my-hisab-v1.3.0-release.apk">
+          <a
+            className="apk-download-card"
+            href="/api/apk"
+            download="my-hisab-v1.3.0-release.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <span>↓ My Hisab APK</span>
             <strong>v1.3.0 · Native Kotlin App</strong>
           </a>
