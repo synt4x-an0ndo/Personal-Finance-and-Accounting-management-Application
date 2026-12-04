@@ -477,7 +477,7 @@ export default function Home() {
               <a
                 className="mobile-apk-link"
                 href="/api/apk"
-                download="my-hisab-v1.5.4-release.apk"
+                download="my-hisab-v1.5.5-release.apk"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -500,12 +500,12 @@ export default function Home() {
           <a
             className="apk-download-card"
             href="/api/apk"
-            download="my-hisab-v1.5.4-release.apk"
+            download="my-hisab-v1.5.5-release.apk"
             target="_blank"
             rel="noopener noreferrer"
           >
             <span>↓ My Hisab APK</span>
-            <strong>v1.5.4 · Native Kotlin App</strong>
+            <strong>v1.5.5 · Native Kotlin App</strong>
           </a>
         )}
         <div className="sidebar-note"><span className="status-dot" />{offlineMode ? "Offline ledger on device · v1.0.0" : "Your ledger is up to date"}</div>

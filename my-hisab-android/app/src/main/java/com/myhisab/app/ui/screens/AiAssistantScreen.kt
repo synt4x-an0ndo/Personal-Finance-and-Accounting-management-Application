@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,9 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AssistChip
@@ -68,13 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.myhisab.app.data.ai.AiOperation
 import com.myhisab.app.data.ai.AiTransactionProposal
 import com.myhisab.app.domain.model.CategoryType
 import com.myhisab.app.ui.components.HisabTopBar
@@ -88,11 +82,9 @@ import java.io.File
 @Composable
 fun AiAssistantScreen(
     strings: AppStrings,
-    groqApiKey: String,
     messages: List<AiUiMessage>,
     isBusy: Boolean,
     onBack: () -> Unit,
-    onSaveApiKey: (String) -> Unit,
     onSendMessage: (String) -> Unit,
     onSendVoiceFile: (File) -> Unit,
     onConfirmProposal: (String) -> Unit,
@@ -101,13 +93,9 @@ fun AiAssistantScreen(
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
 
     var inputText by remember { mutableStateOf("") }
-    var keyDraft by remember(groqApiKey) { mutableStateOf(groqApiKey) }
-    var showKeyValue by remember { mutableStateOf(false) }
-
     var isRecording by remember { mutableStateOf(false) }
     var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var activeAudioFile by remember { mutableStateOf<File?>(null) }
@@ -216,53 +204,6 @@ fun AiAssistantScreen(
                 .padding(pad)
                 .imePadding()
         ) {
-            if (groqApiKey.isBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldDeep.copy(alpha = 0.4f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Key, contentDescription = null, tint = EmeraldDeep)
-                            Text(strings.aiSetupTitle, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
-                        }
-                        Text(strings.aiSetupHint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(
-                            value = keyDraft,
-                            onValueChange = { keyDraft = it },
-                            label = { Text(strings.aiApiKeyLabel) },
-                            visualTransformation = if (showKeyValue) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            trailingIcon = {
-                                IconButton(onClick = {
-                                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                        keyDraft = it
-                                    }
-                                }) {
-                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = { showKeyValue = !showKeyValue }) {
-                                Text(if (showKeyValue) (if (strings.isBn) "লুকান" else "Hide") else (if (strings.isBn) "দেখুন" else "Show"))
-                            }
-                            Button(
-                                onClick = { onSaveApiKey(keyDraft) },
-                                enabled = keyDraft.trim().startsWith("gsk_") || keyDraft.trim().length > 12,
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep)
-                            ) {
-                                Text(strings.aiSaveKeyBtn)
-                            }
-                        }
-                    }
-                }
-            }
-
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -279,16 +220,16 @@ fun AiAssistantScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = EmeraldDeep)
                                     Text(
-                                        if (strings.isBn) "আমি আপনার সব হিসাব বুঝি ও মনে রাখি" else "I know your live ledger & can record entries",
+                                        if (strings.isBn) "আমি আপনার সব হিসাব বুঝি ও পরিচালনা করি" else "I manage your live ledger automatically",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = EmeraldDeep
                                     )
                                 }
                                 Text(
                                     if (strings.isBn) {
-                                        "• বাংলা বা ইংরেজিতে টাইপ বা মাইকে ভয়েস দিন।\n• নতুন ক্যাটাগরি বা এন্ট্রি করার আগে আমি Yes/No নিশ্চিতকরণ নেব।\n• না বুঝলে আন্দাজে ভুল এন্ট্রি দেব না—স্পষ্টভাবে বলব বুঝতে পারিনি।"
+                                        "• বাংলা বা ইংরেজিতে টাইপ বা মাইকে ভয়েস দিন।\n• এন্ট্রি যোগ, পরিবর্তন বা মুছে ফেলার আগে আমি Yes/No নিশ্চিতকরণ নেব।\n• না বুঝলে আন্দাজে ভুল এন্ট্রি দেব না—স্পষ্টভাবে বলব বুঝতে পারিনি।"
                                     } else {
-                                        "• Type or use voice in Bangla, Banglish, or English.\n• I always ask Yes/No before creating a category or recording an entry.\n• If anything is unclear, I will never guess a wrong entry."
+                                        "• Type or use voice in Bangla, Banglish, or English.\n• I always ask Yes/No before adding, editing, or deleting an entry.\n• If anything is unclear, I will never guess a wrong entry."
                                     },
                                     style = MaterialTheme.typography.bodyMedium
                                 )
@@ -475,14 +416,20 @@ private fun AiChatBubble(
                     ProposalSummaryBox(strings = strings, proposal = proposal)
                     when (msg.proposalStatus) {
                         AiProposalStatus.PENDING -> {
+                            val confirmText = when (proposal.operation) {
+                                AiOperation.DELETE -> if (strings.isBn) "হ্যাঁ, মুছে ফেলুন" else "Yes, Delete"
+                                AiOperation.EDIT -> if (strings.isBn) "হ্যাঁ, আপডেট করুন" else "Yes, Update"
+                                AiOperation.ADD -> strings.aiConfirmYes
+                            }
+                            val confirmColor = if (proposal.operation == AiOperation.DELETE) ExpenseRed else EmeraldDeep
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Button(
                                     onClick = onConfirm,
                                     enabled = !isBusy,
                                     modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep)
+                                    colors = ButtonDefaults.buttonColors(containerColor = confirmColor)
                                 ) {
-                                    Text(strings.aiConfirmYes)
+                                    Text(confirmText)
                                 }
                                 OutlinedButton(
                                     onClick = onReject,
@@ -494,10 +441,15 @@ private fun AiChatBubble(
                             }
                         }
                         AiProposalStatus.CONFIRMED -> {
+                            val doneLabel = when (proposal.operation) {
+                                AiOperation.DELETE -> if (strings.isBn) "হিসাব থেকে মুছে ফেলা হয়েছে" else "Deleted from ledger"
+                                AiOperation.EDIT -> if (strings.isBn) "হিসাবে আপডেট সম্পন্ন" else "Updated in ledger"
+                                AiOperation.ADD -> if (strings.isBn) "হিসাবে এন্ট্রি সম্পন্ন" else "Recorded to ledger"
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(16.dp))
                                 Text(
-                                    if (strings.isBn) "হিসাবে এন্ট্রি সম্পন্ন" else "Recorded to ledger",
+                                    doneLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = EmeraldDeep,
                                     fontWeight = FontWeight.Bold
@@ -524,18 +476,28 @@ private fun AiChatBubble(
 
 @Composable
 private fun ProposalSummaryBox(strings: AppStrings, proposal: AiTransactionProposal) {
+    val isDelete = proposal.operation == AiOperation.DELETE
+    val isEdit = proposal.operation == AiOperation.EDIT
+    val opBadge = when (proposal.operation) {
+        AiOperation.DELETE -> if (strings.isBn) "[মুছে ফেলা হবে] " else "[DELETE] "
+        AiOperation.EDIT -> if (strings.isBn) "[আপডেট] " else "[EDIT] "
+        AiOperation.ADD -> ""
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        color = if (isDelete) ExpenseRed.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                "${strings.txTypeLabel(proposal.transactionType)} • ৳${proposal.amount}",
+                "$opBadge${strings.txTypeLabel(proposal.transactionType)}${if (proposal.amount.isNotBlank()) " • ৳${proposal.amount}" else ""}",
                 style = MaterialTheme.typography.labelLarge,
-                color = EmeraldDeep,
+                color = if (isDelete) ExpenseRed else if (isEdit) EmeraldDeep else EmeraldDeep,
                 fontWeight = FontWeight.Bold
             )
+            if (proposal.targetTransactionId != null) {
+                Text("ID: #${proposal.targetTransactionId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (proposal.description.isNotBlank()) {
                 Text("${strings.description}: ${proposal.description}", style = MaterialTheme.typography.bodySmall)
             }

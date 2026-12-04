@@ -33,13 +33,13 @@ npm run lint
 npm run build
 ```
 
-## Native Android App — My Hisab (`আমার হিসাব`) (`v1.5.4`)
+## Native Android App — My Hisab (`আমার হিসাব`) (`v1.5.5`)
 
 A 100% offline native Kotlin + Jetpack Compose + Room SQLite Android app (`com.myhisab.app`) built by **Gm millat (Anondo)** (`eng.gmanondo@gmail.com`, Portfolio: [gmanondo.me](https://gmanondo.me)) is available in [`my-hisab-android/`](./my-hisab-android):
 
-- **Direct Signed Release APK (`13 MB`):** [`public/downloads/my-hisab-v1.5.4-release.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.5.4-release.apk) (also at `my-hisab-android/apk/my-hisab-v1.5.4-release.apk`)
-- **GitHub Releases:** [`Releases → my-hisab-v1.5.4`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/releases/download/my-hisab-v1.5.4/my-hisab-v1.5.4-release.apk)
-- When running the web app (`npm run dev` / `npm run start`), you can also download **My Hisab APK v1.5.4** directly from the sidebar/header button (`/api/apk`).
+- **Direct Signed Release APK (`13 MB`):** [`public/downloads/my-hisab-v1.5.5-release.apk`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/raw/main/public/downloads/my-hisab-v1.5.5-release.apk) (also at `my-hisab-android/apk/my-hisab-v1.5.5-release.apk`)
+- **GitHub Releases:** [`Releases → my-hisab-v1.5.5`](https://github.com/synt4x-an0ndo/Personal-Finance-and-Accounting-management-Application/releases/download/my-hisab-v1.5.5/my-hisab-v1.5.5-release.apk)
+- When running the web app (`npm run dev` / `npm run start`), you can also download **My Hisab APK v1.5.5** directly from the sidebar/header button (`/api/apk`).
 
 ### Building My Hisab from `my-hisab-android/`
 

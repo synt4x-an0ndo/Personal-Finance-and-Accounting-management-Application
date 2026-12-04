@@ -443,6 +443,7 @@ fun SettingsScreen(
     onOpenBackupRestore: () -> Unit,
     onOpenBuild: () -> Unit,
     availableGroqModels: List<String> = listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"),
+    onSetAiServerUrl: (String) -> Unit = {},
     onSetGroqApiKey: (String) -> Unit = {},
     onSetGroqModel: (String) -> Unit = {},
     onRefreshGroqModels: () -> Unit = {},
@@ -451,6 +452,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showPinDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var serverUrlDraft by remember(prefsState.aiServerUrl) { mutableStateOf(prefsState.aiServerUrl) }
     var groqKeyDraft by remember(prefsState.groqApiKey) { mutableStateOf(prefsState.groqApiKey) }
 
     Scaffold(
@@ -547,10 +549,16 @@ fun SettingsScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(strings.aiAssistantTitle, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                         Text(
-                            if (strings.isBn) "চ্যাট ও ভয়েস (Whisper) AI চালু রাখতে আপনার Groq API Key দিন।"
-                            else "Configure your Groq API Key for Bangla/English AI chat & Whisper voice input.",
+                            strings.aiSetupHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = serverUrlDraft,
+                            onValueChange = { serverUrlDraft = it },
+                            label = { Text(if (strings.isBn) "AI সার্ভার URL" else "AI Server URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = groqKeyDraft,
@@ -561,7 +569,12 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onSetGroqApiKey(groqKeyDraft) }) {
+                            Button(onClick = {
+                                onSetAiServerUrl(serverUrlDraft)
+                                if (groqKeyDraft != prefsState.groqApiKey) {
+                                    onSetGroqApiKey(groqKeyDraft)
+                                }
+                            }) {
                                 Text(strings.aiSaveKeyBtn)
                             }
                             OutlinedButton(onClick = onRefreshGroqModels) {
@@ -943,7 +956,7 @@ fun BuildInfoScreen(
                         )
                         BuildRow(if (strings.isBn) "অ্যাপের নাম" else "App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.4 (Build 11)")
+                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.5 (Build 12)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(if (strings.isBn) "প্যাকেজ আইডি" else "Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -958,7 +971,7 @@ fun BuildInfoScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(
                             if (strings.isBn) "নেটওয়ার্ক অ্যাক্সেস" else "Network Access",
-                            if (strings.isBn) "অফলাইন লেজার\n+ ঐচ্ছিক Groq AI (চ্যাট/ভয়েস)" else "Offline Ledger\n+ Optional Groq AI (Chat/Voice)"
+                            if (strings.isBn) "অফলাইন লেজার\n+ স্মার্ট AI (চ্যাট/ভয়েস)" else "Offline Ledger\n+ Smart AI (Chat/Voice)"
                         )
                     }
                 }

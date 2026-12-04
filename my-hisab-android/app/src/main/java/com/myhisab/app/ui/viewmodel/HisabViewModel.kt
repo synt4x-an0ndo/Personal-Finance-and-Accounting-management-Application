@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myhisab.app.data.ai.AiActionType
 import com.myhisab.app.data.ai.AiChatTurn
+import com.myhisab.app.data.ai.AiOperation
 import com.myhisab.app.data.ai.AiTransactionProposal
 import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.data.backup.ReportExporter
@@ -140,6 +141,13 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = null
     }
 
+    fun setAiServerUrl(url: String) {
+        viewModelScope.launch {
+            prefs.setAiServerUrl(url)
+            _statusMessage.value = bn("AI server URL saved.", "AI সার্ভার URL সেভ হয়েছে।")
+        }
+    }
+
     fun setGroqApiKey(key: String) {
         viewModelScope.launch {
             val trimmed = key.trim()
@@ -147,28 +155,29 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             if (trimmed.isNotEmpty()) {
                 refreshGroqModels(trimmed, silent = true)
             }
-            _statusMessage.value = bn("Groq API key saved locally.", "Groq API Key সেভ হয়েছে।")
+            _statusMessage.value = bn("AI access key saved locally.", "AI অ্যাক্সেস কী সেভ হয়েছে।")
         }
     }
 
     fun setGroqModel(model: String) {
         viewModelScope.launch {
             prefs.setGroqModel(model)
-            _statusMessage.value = bn("Groq model updated.", "Groq মডেল আপডেট হয়েছে।")
+            _statusMessage.value = bn("AI engine updated.", "AI ইঞ্জিন আপডেট হয়েছে।")
         }
     }
 
     fun refreshGroqModels(overrideKey: String? = null, silent: Boolean = false) {
         val key = (overrideKey ?: prefsState.value.groqApiKey).trim()
-        if (key.isEmpty()) {
+        val serverUrl = prefsState.value.aiServerUrl.trim()
+        if (key.isEmpty() && serverUrl.isEmpty()) {
             if (!silent) {
-                _statusMessage.value = bn("Enter your Groq API key first.", "আগে Groq API Key দিন।")
+                _statusMessage.value = bn("Configure AI server URL or access key first.", "আগে AI সার্ভার URL বা অ্যাক্সেস কী দিন।")
             }
             return
         }
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { GroqAiClient.fetchAvailableChatModels(key) }
+                withContext(Dispatchers.IO) { GroqAiClient.fetchAvailableChatModels(key, serverUrl) }
             }.onSuccess { models ->
                 if (models.isNotEmpty()) {
                     _availableGroqModels.value = models
@@ -177,8 +186,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (!silent) {
                         _statusMessage.value = bn(
-                            "Loaded ${models.size} active Groq models.",
-                            "${models.size}টি সক্রিয় Groq মডেল লোড হয়েছে।"
+                            "Loaded ${models.size} active AI models.",
+                            "${models.size}টি সক্রিয় AI মডেল লোড হয়েছে।"
                         )
                     }
                 }
@@ -200,8 +209,10 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private fun isAffirmativeReply(text: String): Boolean {
         val norm = text.trim().lowercase().trimEnd('.', '!', '?')
         return norm in setOf(
-            "yes", "y", "yeah", "yep", "ok", "okay", "sure", "confirm", "do it",
-            "হ্যাঁ", "হ্যা", "হুম", "জি", "জ্বি", "ঠিক আছে", "করো", "করুন", "ওকে", "কনফার্ম", "ha", "haa", "hae"
+            "yes", "y", "yeah", "yep", "yup", "yess", "ok", "okay", "sure", "confirm", "do it",
+            "হ্যাঁ", "হ্যা", "হু", "হুঁ", "হুম", "হুম্ম", "জি", "জ্বি", "ঠিক আছে", "ঠিক আছে করো",
+            "করো", "করুন", "করে দাও", "দাও", "মুছে দাও", "মুছে ফেলো", "অবশ্যই", "ওকে", "কনফার্ম",
+            "ha", "haa", "hae", "hu", "hum", "humm", "hmm", "haan", "oboshshoi"
         )
     }
 
@@ -233,12 +244,13 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val apiKey = prefsState.value.groqApiKey.trim()
-        if (apiKey.isEmpty()) {
+        val serverUrl = prefsState.value.aiServerUrl.trim()
+        if (apiKey.isEmpty() && serverUrl.isEmpty()) {
             _aiMessages.value = _aiMessages.value + AiUiMessage(
                 isUser = false,
                 text = bn(
-                    "Please enter and save your Groq API key above before chatting.",
-                    "চ্যাট শুরু করার আগে উপরে আপনার Groq API Key দিয়ে সেভ করুন।"
+                    "AI server is not configured. Open Settings to set the AI Server URL.",
+                    "AI সার্ভার সেট করা নেই। Settings থেকে AI সার্ভার URL সেভ করুন।"
                 ),
                 isUnclear = true
             )
@@ -260,7 +272,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                         model = prefsState.value.groqModel,
                         systemPrompt = systemPrompt,
                         history = history,
-                        userMessage = trimmed
+                        userMessage = trimmed,
+                        serverUrl = serverUrl
                     )
                 }
                 if (execResult.usedModel != prefsState.value.groqModel) {
@@ -296,8 +309,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 _aiMessages.value = _aiMessages.value + AiUiMessage(
                     isUser = false,
                     text = bn(
-                        "AI request failed: ${e.message ?: "Check your internet connection & Groq API key."}",
-                        "AI সংযোগে সমস্যা হয়েছে: ${e.message ?: "ইন্টারনেট ও Groq API Key যাচাই করুন।"}"
+                        "AI request failed: ${e.message ?: "Check your internet connection & AI settings."}",
+                        "AI সংযোগে সমস্যা হয়েছে: ${e.message ?: "ইন্টারনেট ও AI সেটিংস যাচাই করুন।"}"
                     ),
                     isUnclear = true
                 )
@@ -309,9 +322,10 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun transcribeAndSendVoice(audioFile: File) {
         val apiKey = prefsState.value.groqApiKey.trim()
-        if (apiKey.isEmpty()) {
+        val serverUrl = prefsState.value.aiServerUrl.trim()
+        if (apiKey.isEmpty() && serverUrl.isEmpty()) {
             runCatching { audioFile.delete() }
-            _statusMessage.value = bn("Save your Groq API key first for voice input.", "ভয়েস ইনপুটের জন্য আগে Groq API Key সেভ করুন।")
+            _statusMessage.value = bn("Configure AI server URL or access key in Settings first.", "ভয়েস ইনপুটের জন্য Settings-এ AI সার্ভার সেভ করুন।")
             return
         }
         viewModelScope.launch {
@@ -319,7 +333,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val transcript = withContext(Dispatchers.IO) {
                     try {
-                        GroqAiClient.transcribeAudio(apiKey, audioFile)
+                        GroqAiClient.transcribeAudio(apiKey, audioFile, serverUrl)
                     } finally {
                         runCatching { audioFile.delete() }
                     }
@@ -342,8 +356,8 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 _aiMessages.value = _aiMessages.value + AiUiMessage(
                     isUser = false,
                     text = bn(
-                        "Voice recognition failed: ${e.message ?: "Check internet & API key."}",
-                        "ভয়েস বুঝতে সমস্যা হয়েছে: ${e.message ?: "ইন্টারনেট ও API Key যাচাই করুন।"}"
+                        "Voice recognition failed: ${e.message ?: "Check internet & AI settings."}",
+                        "ভয়েস বুঝতে সমস্যা হয়েছে: ${e.message ?: "ইন্টারনেট ও AI সেটিংস যাচাই করুন।"}"
                     ),
                     isUnclear = true
                 )
@@ -363,21 +377,32 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 val catText = proposal.newCategory?.let {
                     if (prefsState.value.language == AppLanguage.BN) "নতুন ক্যাটাগরি '${it.nameBn}' তৈরি সহ " else "with new category '${it.name}' "
                 }.orEmpty()
+                val doneMsg = when (proposal.operation) {
+                    AiOperation.DELETE -> bn(
+                        "Done! Deleted ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) and updated all balances automatically.",
+                        "সম্পন্ন! ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) এন্ট্রিটি মুছে ফেলা হয়েছে এবং সব ব্যালেন্স অটো আপডেট হয়েছে।"
+                    )
+                    AiOperation.EDIT -> bn(
+                        "Done! Updated to ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) and recalculated all balances.",
+                        "সম্পন্ন! এন্ট্রিটি ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description})-এ আপডেট হয়েছে এবং সব ব্যালেন্স সমন্বয় হয়েছে।"
+                    )
+                    AiOperation.ADD -> bn(
+                        "Done! Recorded ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) ${catText}and updated all balances automatically.",
+                        "সম্পন্ন! ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) ${catText}হিসাবে লেখা হয়েছে এবং সব ব্যালেন্স অটো আপডেট হয়েছে।"
+                    )
+                }
                 _aiMessages.value = _aiMessages.value.map {
                     if (it.id == messageId) it.copy(proposalStatus = AiProposalStatus.CONFIRMED) else it
                 } + AiUiMessage(
                     isUser = false,
-                    text = bn(
-                        "Done! Recorded ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) ${catText}and updated all balances automatically.",
-                        "সম্পন্ন! ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) ${catText}হিসাবে লেখা হয়েছে এবং সব ব্যালেন্স অটো আপডেট হয়েছে।"
-                    )
+                    text = doneMsg
                 )
             } catch (e: Exception) {
                 _aiMessages.value = _aiMessages.value + AiUiMessage(
                     isUser = false,
                     text = bn(
-                        "Could not record entry: ${e.message ?: "Invalid transaction."}",
-                        "এন্ট্রি করা যায়নি: ${e.message ?: "তথ্যে সমস্যা আছে।"}"
+                        "Could not apply action: ${e.message ?: "Invalid transaction."}",
+                        "কাজটি সম্পন্ন করা যায়নি: ${e.message ?: "তথ্যে সমস্যা আছে।"}"
                     ),
                     isUnclear = true
                 )
@@ -467,13 +492,17 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     })
                 }
             })
+            val accountsMap = snap?.accounts?.associate { it.account.id to it.account.name }.orEmpty()
             put("recentTransactions", JSONArray().apply {
-                txs.take(15).forEach { t ->
+                txs.take(30).forEach { t ->
                     put(JSONObject().apply {
+                        put("id", t.id)
                         put("date", t.dateDdMmYyyy)
                         put("type", t.type.name)
                         put("amount", MoneyAndDate.formatPoisha(t.amountPoisha))
                         put("description", t.description)
+                        put("account", accountsMap[t.accountId] ?: "")
+                        put("isOpeningRecord", t.isOpeningRecord)
                     })
                 }
             })
@@ -487,27 +516,34 @@ LIVE LEDGER DATA:
 $contextJson
 
 STRICT RULES:
-1. NEVER guess or make a wrong accounting entry.
-   - If the user message is vague, missing an amount, missing whether an item is an EXPENSE/purchase (কেনা/খরচ) vs INCOME/sale (বিক্রি/আয়), or you are unsure what they mean, set "action": "unclear", set "proposal": null, and politely say you didn't understand ("দুঃখিত, আমি পুরোপুরি বুঝতে পারিনি...") and ask specifically what is missing.
-2. ALWAYS ASK YES/NO CONFIRMATION BEFORE SAVING OR CREATING A NEW CATEGORY:
-   - Whenever the user asks to record an entry OR open a new category (for example: "নতুন ক্যাটাগরি একটা খেলনা গাড়ি কিনায় খরচ ৩০০০" or "বিক্রি করলাম ৩৫০০"), you MUST return "action": "confirm_action" with a clear Yes/No question in "reply" explaining exact details (transaction type: খরচ/EXPENSE or আয়/INCOME, amount, account, and whether a new category will be created).
-   - If the user asks to open a NEW category OR no existing category matches well, put it in "proposal.newCategory": {"name": "...", "nameBn": "...", "type": "EXPENSE" or "INCOME"} and ask clearly in "reply": e.g., "আমি কি 'খেলনা গাড়ি' নামে একটি নতুন খরচ ক্যাটাগরি খুলে ৳৩,০০০.০০ খরচ হিসেবে লিখবো?"
-   - Note: If the user says they SOLD something ("বিক্রি", "বিক্রয়", "sold"), that is INCOME; if they BOUGHT or SPENT ("কিনায়", "কেনা", "খরচ", "bought", "spent"), that is EXPENSE.
-3. ACCOUNT DEFAULTS:
+1. NEVER HALLUCINATE ACTIONS:
+   - You do NOT execute database changes directly. You CANNOT add, edit, or delete an entry by returning "action": "answer".
+   - NEVER reply "মুছে ফেলা হয়েছে", "যোগ করা হয়েছে", or "আপডেট হয়েছে" inside "action": "answer". Only the app executes changes AFTER returning "action": "confirm_action" with a valid "proposal" and receiving user confirmation!
+2. NEVER guess or make a wrong accounting entry:
+   - If the user message is vague, missing an amount, missing whether an item is an EXPENSE/purchase (কেনা/খরচ) vs INCOME/sale (বিক্রি/আয়), or ambiguous about which transaction to edit/delete, set "action": "unclear", set "proposal": null, and ask specifically what is missing.
+3. ADDING / EDITING / DELETING ALWAYS REQUIRES "confirm_action":
+   - ADD: When user asks to record a new entry or open a new category, set "action": "confirm_action", "proposal.operation": "ADD", and ask a clear Yes/No confirmation question in "reply".
+     - If opening a new category or no existing category matches, set "proposal.newCategory": {"name": "...", "nameBn": "...", "type": "EXPENSE" or "INCOME"}.
+     - SOLD ("বিক্রি", "বিক্রয়", "sold") = INCOME; BOUGHT/SPENT ("কিনায়", "কেনা", "খরচ", "bought", "spent") = EXPENSE.
+   - DELETE / REMOVE ("রিমুভ", "মুছ", "ডিলেট", "ডিলিট", "delete", "remove"): Find the exact matching entry in "recentTransactions" from LIVE LEDGER DATA, set "action": "confirm_action", "proposal.operation": "DELETE", "proposal.targetTransactionId": <exact numeric id>, plus its amount/date/description/transactionType/accountName, and ask Yes/No confirmation in "reply".
+   - EDIT / UPDATE ("এডিট", "পরিবর্তন", "বদলে দাও", "update", "change"): Find the exact entry id in "recentTransactions", set "action": "confirm_action", "proposal.operation": "EDIT", "proposal.targetTransactionId": <exact numeric id>, and include the updated fields.
+4. ACCOUNT DEFAULTS:
    - If the user mentions bank/ব্যাংক, set accountName to the BANK account's exact name.
    - If the user mentions cash/ক্যাশ/হাতে, set accountName to the CASH account's exact name.
-   - For DEBT_REPAYMENT when no account is specified, prefer the BANK account (because the user pays debts from bank).
+   - For DEBT_REPAYMENT when no account is specified, prefer the BANK account.
    - Otherwise use the default account's exact name.
-4. QUESTIONS & INSIGHTS ("action": "answer"):
+5. QUESTIONS & INSIGHTS ("action": "answer"):
    - Answer balance, debt, receivable, monthly income/expense, and accounting questions accurately from LIVE LEDGER DATA above.
-5. REPLY LANGUAGE:
+6. REPLY LANGUAGE:
    - Reply in Bangla if the user writes in Bangla/Banglish (or if appLanguage is Bangla), otherwise English.
-6. OUTPUT FORMAT:
+7. OUTPUT FORMAT:
    Respond ONLY with a single valid JSON object matching this exact schema (no markdown outside JSON):
    {
      "action": "answer" | "confirm_action" | "unclear",
      "reply": "string",
      "proposal": {
+       "operation": "ADD" | "EDIT" | "DELETE",
+       "targetTransactionId": null or numeric id from recentTransactions (REQUIRED for EDIT and DELETE),
        "transactionType": "EXPENSE" | "INCOME" | "ACCOUNT_TRANSFER" | "BORROWED" | "LENT" | "DEBT_REPAYMENT" | "RECEIVABLE_COLLECTION" | "SAVINGS_ALLOCATION" | "OTHER_DEPOSIT",
        "amount": "numeric string like 3000",
        "date": "DD-MM-YYYY",

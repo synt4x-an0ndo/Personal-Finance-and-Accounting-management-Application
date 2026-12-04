@@ -19,6 +19,12 @@ enum class AiActionType {
     UNCLEAR
 }
 
+enum class AiOperation {
+    ADD,
+    DELETE,
+    EDIT
+}
+
 data class AiNewCategoryProposal(
     val name: String,
     val nameBn: String,
@@ -26,10 +32,12 @@ data class AiNewCategoryProposal(
 )
 
 data class AiTransactionProposal(
-    val transactionType: TransactionType,
-    val amount: String,
-    val dateDdMmYyyy: String,
-    val description: String,
+    val operation: AiOperation = AiOperation.ADD,
+    val targetTransactionId: Long? = null,
+    val transactionType: TransactionType = TransactionType.EXPENSE,
+    val amount: String = "",
+    val dateDdMmYyyy: String = "",
+    val description: String = "",
     val accountName: String = "",
     val fromAccountName: String = "",
     val toAccountName: String = "",
@@ -57,9 +65,11 @@ data class AiChatTurn(
 )
 
 object GroqAiClient {
-    private const val CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
-    private const val TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-    private const val MODELS_URL = "https://api.groq.com/openai/v1/models"
+    private const val DIRECT_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+    private const val DIRECT_TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+    private const val DIRECT_MODELS_URL = "https://api.groq.com/openai/v1/models"
+
+    const val DEFAULT_SERVER_URL = "https://3000-i3orotwt31crxy7flehos.e2b.app"
     const val DEFAULT_MODEL = "openai/gpt-oss-120b"
     const val WHISPER_MODEL = "whisper-large-v3-turbo"
 
@@ -98,17 +108,32 @@ object GroqAiClient {
         return preferred + others
     }
 
-    fun fetchAvailableChatModels(apiKey: String): List<String> {
+    fun fetchAvailableChatModels(apiKey: String, serverUrl: String = DEFAULT_SERVER_URL): List<String> {
+        val cleanServer = serverUrl.trim().trimEnd('/')
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
-            throw IllegalStateException("Groq API key is missing.")
+
+        if (cleanServer.isNotEmpty()) {
+            val proxyResult = runCatching {
+                fetchModelsFromUrl("$cleanServer/api/ai/models", bearerKey = "", headerKey = cleanKey)
+            }
+            if (proxyResult.isSuccess) return proxyResult.getOrThrow()
+            if (cleanKey.isEmpty()) throw proxyResult.exceptionOrNull()!!
         }
-        val conn = (URL(MODELS_URL).openConnection() as HttpURLConnection).apply {
+
+        if (cleanKey.isEmpty()) {
+            throw IllegalStateException("AI server URL or access key is missing.")
+        }
+        return fetchModelsFromUrl(DIRECT_MODELS_URL, bearerKey = cleanKey, headerKey = "")
+    }
+
+    private fun fetchModelsFromUrl(url: String, bearerKey: String, headerKey: String): List<String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
             readTimeout = 20_000
-            setRequestProperty("Authorization", "Bearer $cleanKey")
             setRequestProperty("Content-Type", "application/json")
+            if (bearerKey.isNotEmpty()) setRequestProperty("Authorization", "Bearer $bearerKey")
+            if (headerKey.isNotEmpty()) setRequestProperty("x-ai-key", headerKey)
         }
         return try {
             val status = conn.responseCode
@@ -117,7 +142,7 @@ object GroqAiClient {
             if (status !in 200..299) {
                 val errMsg = runCatching {
                     JSONObject(body).optJSONObject("error")?.optString("message")
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Groq HTTP $status"
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "AI HTTP $status"
                 throw IllegalStateException(errMsg)
             }
             parseChatModelsFromJson(body)
@@ -131,17 +156,45 @@ object GroqAiClient {
         model: String,
         systemPrompt: String,
         history: List<AiChatTurn>,
-        userMessage: String
+        userMessage: String,
+        serverUrl: String = DEFAULT_SERVER_URL
     ): AiChatExecutionResult {
+        val cleanServer = serverUrl.trim().trimEnd('/')
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
-            throw IllegalStateException("Groq API key is missing. Add your Groq API key first.")
+        val initialModel = model.trim().ifEmpty { DEFAULT_MODEL }
+
+        if (cleanServer.isNotEmpty()) {
+            val proxyAttempt = runCatching {
+                executeChatRequest(
+                    url = "$cleanServer/api/ai/chat",
+                    bearerKey = "",
+                    headerKey = cleanKey,
+                    model = initialModel,
+                    systemPrompt = systemPrompt,
+                    history = history,
+                    userMessage = userMessage,
+                    useJsonFormat = true
+                )
+            }
+            if (proxyAttempt.isSuccess) return proxyAttempt.getOrThrow()
+            if (cleanKey.isEmpty()) throw proxyAttempt.exceptionOrNull()!!
         }
 
-        val initialModel = model.trim().ifEmpty { DEFAULT_MODEL }
+        if (cleanKey.isEmpty()) {
+            throw IllegalStateException("AI service is not configured. Check your Server URL or access key in Settings.")
+        }
+
         return try {
-            val parsed = executeSingleChatRequest(cleanKey, initialModel, systemPrompt, history, userMessage, useJsonFormat = true)
-            AiChatExecutionResult(parsed, initialModel)
+            executeChatRequest(
+                url = DIRECT_CHAT_URL,
+                bearerKey = cleanKey,
+                headerKey = "",
+                model = initialModel,
+                systemPrompt = systemPrompt,
+                history = history,
+                userMessage = userMessage,
+                useJsonFormat = true
+            )
         } catch (e: IllegalStateException) {
             val msgLower = (e.message ?: "").lowercase()
             val isModelError = msgLower.contains("does not exist") ||
@@ -151,41 +204,67 @@ object GroqAiClient {
             val isJsonModeError = msgLower.contains("response_format") || msgLower.contains("json_object")
 
             if (isJsonModeError) {
-                val parsed = executeSingleChatRequest(cleanKey, initialModel, systemPrompt, history, userMessage, useJsonFormat = false)
-                return AiChatExecutionResult(parsed, initialModel)
+                return executeChatRequest(
+                    url = DIRECT_CHAT_URL,
+                    bearerKey = cleanKey,
+                    headerKey = "",
+                    model = initialModel,
+                    systemPrompt = systemPrompt,
+                    history = history,
+                    userMessage = userMessage,
+                    useJsonFormat = false
+                )
             }
 
             if (isModelError) {
-                val available = runCatching { fetchAvailableChatModels(cleanKey) }.getOrDefault(emptyList())
+                val available = runCatching { fetchAvailableChatModels(cleanKey, serverUrl = "") }.getOrDefault(emptyList())
                 val candidateModels = (available.filter { it != initialModel } + PREFERRED_MODELS.filter { it != initialModel }).distinct()
                 for (candidate in candidateModels.take(4)) {
                     val attempt = runCatching {
-                        executeSingleChatRequest(cleanKey, candidate, systemPrompt, history, userMessage, useJsonFormat = true)
+                        executeChatRequest(
+                            url = DIRECT_CHAT_URL,
+                            bearerKey = cleanKey,
+                            headerKey = "",
+                            model = candidate,
+                            systemPrompt = systemPrompt,
+                            history = history,
+                            userMessage = userMessage,
+                            useJsonFormat = true
+                        )
                     }.recoverCatching { err ->
                         val lower = (err.message ?: "").lowercase()
                         if (lower.contains("response_format") || lower.contains("json_object")) {
-                            executeSingleChatRequest(cleanKey, candidate, systemPrompt, history, userMessage, useJsonFormat = false)
+                            executeChatRequest(
+                                url = DIRECT_CHAT_URL,
+                                bearerKey = cleanKey,
+                                headerKey = "",
+                                model = candidate,
+                                systemPrompt = systemPrompt,
+                                history = history,
+                                userMessage = userMessage,
+                                useJsonFormat = false
+                            )
                         } else {
                             throw err
                         }
                     }
-                    if (attempt.isSuccess) {
-                        return AiChatExecutionResult(attempt.getOrThrow(), candidate)
-                    }
+                    if (attempt.isSuccess) return attempt.getOrThrow()
                 }
             }
             throw e
         }
     }
 
-    private fun executeSingleChatRequest(
-        cleanKey: String,
+    private fun executeChatRequest(
+        url: String,
+        bearerKey: String,
+        headerKey: String,
         model: String,
         systemPrompt: String,
         history: List<AiChatTurn>,
         userMessage: String,
         useJsonFormat: Boolean
-    ): AiParsedResponse {
+    ): AiChatExecutionResult {
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt))
             history.takeLast(8).forEach { turn ->
@@ -204,13 +283,14 @@ object GroqAiClient {
             }
         }
 
-        val conn = (URL(CHAT_URL).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 45_000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer $cleanKey")
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            if (bearerKey.isNotEmpty()) setRequestProperty("Authorization", "Bearer $bearerKey")
+            if (headerKey.isNotEmpty()) setRequestProperty("x-ai-key", headerKey)
         }
 
         return try {
@@ -224,32 +304,56 @@ object GroqAiClient {
             if (status !in 200..299) {
                 val errMsg = runCatching {
                     JSONObject(body).optJSONObject("error")?.optString("message")
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Groq HTTP $status"
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "AI HTTP $status"
                 throw IllegalStateException(errMsg)
             }
 
             val root = JSONObject(body)
+            val usedModel = root.optString("usedModel", "").trim().ifEmpty { model }
             val content = root
                 .getJSONArray("choices")
                 .getJSONObject(0)
                 .getJSONObject("message")
                 .optString("content", "")
 
-            parseAiResponseJson(content)
+            AiChatExecutionResult(parseAiResponseJson(content), usedModel)
         } finally {
             conn.disconnect()
         }
     }
 
-    fun transcribeAudio(apiKey: String, audioFile: File): String {
+    fun transcribeAudio(apiKey: String, audioFile: File, serverUrl: String = DEFAULT_SERVER_URL): String {
+        val cleanServer = serverUrl.trim().trimEnd('/')
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
-            throw IllegalStateException("Groq API key is missing. Add your Groq API key first.")
-        }
         if (!audioFile.exists() || audioFile.length() <= 0L) {
             throw IllegalStateException("Recorded audio is empty.")
         }
 
+        if (cleanServer.isNotEmpty()) {
+            val proxyAttempt = runCatching {
+                executeTranscribeRequest(
+                    url = "$cleanServer/api/ai/transcribe",
+                    bearerKey = "",
+                    headerKey = cleanKey,
+                    audioFile = audioFile
+                )
+            }
+            if (proxyAttempt.isSuccess) return proxyAttempt.getOrThrow()
+            if (cleanKey.isEmpty()) throw proxyAttempt.exceptionOrNull()!!
+        }
+
+        if (cleanKey.isEmpty()) {
+            throw IllegalStateException("AI service is not configured. Check your Server URL or access key in Settings.")
+        }
+        return executeTranscribeRequest(DIRECT_TRANSCRIBE_URL, bearerKey = cleanKey, headerKey = "", audioFile = audioFile)
+    }
+
+    private fun executeTranscribeRequest(
+        url: String,
+        bearerKey: String,
+        headerKey: String,
+        audioFile: File
+    ): String {
         val boundary = "----MyHisabBoundary${UUID.randomUUID().toString().replace("-", "")}"
         val lineEnd = "\r\n"
         val twoHyphens = "--"
@@ -268,7 +372,7 @@ object GroqAiClient {
             writeTextPart("response_format", "json")
             writeTextPart(
                 "prompt",
-                "Bangla, Banglish and English personal accounting: টাকা, খরচ, আয়, বিক্রি, কেনা, নতুন ক্যাটাগরি, ব্যাংক, ক্যাশ, ধার, পরিশোধ।"
+                "Bangla, Banglish and English personal accounting: টাকা, খরচ, আয়, বিক্রি, কেনা, নতুন ক্যাটাগরি, ব্যাংক, ক্যাশ, ধার, পরিশোধ, মুছুন, ডিলিট।"
             )
 
             dos.writeBytes("$twoHyphens$boundary$lineEnd")
@@ -280,13 +384,14 @@ object GroqAiClient {
             dos.flush()
         }.toByteArray()
 
-        val conn = (URL(TRANSCRIBE_URL).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 45_000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer $cleanKey")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            if (bearerKey.isNotEmpty()) setRequestProperty("Authorization", "Bearer $bearerKey")
+            if (headerKey.isNotEmpty()) setRequestProperty("x-ai-key", headerKey)
         }
 
         return try {
@@ -297,7 +402,7 @@ object GroqAiClient {
             if (status !in 200..299) {
                 val errMsg = runCatching {
                     JSONObject(body).optJSONObject("error")?.optString("message")
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Groq Whisper HTTP $status"
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Voice HTTP $status"
                 throw IllegalStateException(errMsg)
             }
             JSONObject(body).optString("text", "").trim()
@@ -337,35 +442,98 @@ object GroqAiClient {
 
         val proposalObj = obj.optJSONObject("proposal")
         val proposal = if (action == AiActionType.CONFIRM_ACTION && proposalObj != null) {
+            val opRaw = proposalObj.optString("operation", "ADD").trim().uppercase()
+            val operation = when (opRaw) {
+                "DELETE", "REMOVE" -> AiOperation.DELETE
+                "EDIT", "UPDATE" -> AiOperation.EDIT
+                else -> AiOperation.ADD
+            }
+            val targetIdRaw = proposalObj.optLong("targetTransactionId", 0L)
+            val targetTransactionId = targetIdRaw.takeIf { it > 0L }
+
             val typeStr = proposalObj.optString("transactionType", "EXPENSE").trim().uppercase()
             val txType = runCatching { TransactionType.valueOf(typeStr) }.getOrNull()
             val amount = proposalObj.optString("amount", "").trim()
-            if (txType == null || amount.isBlank()) {
-                null
-            } else {
-                val newCatObj = proposalObj.optJSONObject("newCategory")
-                val newCategory = if (newCatObj != null && !newCatObj.optString("name").isNullOrBlank()) {
-                    val catTypeStr = newCatObj.optString("type", "EXPENSE").trim().uppercase()
-                    val catType = if (catTypeStr == "INCOME") CategoryType.INCOME else CategoryType.EXPENSE
-                    val enName = newCatObj.optString("name", "").trim()
-                    val bnName = newCatObj.optString("nameBn", "").trim().ifEmpty { enName }
-                    AiNewCategoryProposal(name = enName, nameBn = bnName, type = catType)
-                } else null
 
-                AiTransactionProposal(
-                    transactionType = txType,
-                    amount = amount,
-                    dateDdMmYyyy = proposalObj.optString("date", "").trim(),
-                    description = proposalObj.optString("description", "").trim(),
-                    accountName = proposalObj.optString("accountName", "").trim(),
-                    fromAccountName = proposalObj.optString("fromAccountName", "").trim(),
-                    toAccountName = proposalObj.optString("toAccountName", "").trim(),
-                    existingCategoryName = proposalObj.optString("existingCategoryName", "").trim(),
-                    newCategory = newCategory,
-                    personName = proposalObj.optString("personName", "").trim(),
-                    fundName = proposalObj.optString("fundName", "").trim(),
-                    notes = proposalObj.optString("notes", "").trim()
-                )
+            when (operation) {
+                AiOperation.DELETE -> {
+                    if (targetTransactionId == null) {
+                        null
+                    } else {
+                        AiTransactionProposal(
+                            operation = AiOperation.DELETE,
+                            targetTransactionId = targetTransactionId,
+                            transactionType = txType ?: TransactionType.OTHER_DEPOSIT,
+                            amount = amount,
+                            dateDdMmYyyy = proposalObj.optString("date", "").trim(),
+                            description = proposalObj.optString("description", "").trim(),
+                            accountName = proposalObj.optString("accountName", "").trim(),
+                            notes = proposalObj.optString("notes", "").trim()
+                        )
+                    }
+                }
+                AiOperation.EDIT -> {
+                    if (targetTransactionId == null || txType == null || amount.isBlank()) {
+                        null
+                    } else {
+                        val newCatObj = proposalObj.optJSONObject("newCategory")
+                        val newCategory = if (newCatObj != null && !newCatObj.optString("name").isNullOrBlank()) {
+                            val catTypeStr = newCatObj.optString("type", "EXPENSE").trim().uppercase()
+                            val catType = if (catTypeStr == "INCOME") CategoryType.INCOME else CategoryType.EXPENSE
+                            val enName = newCatObj.optString("name", "").trim()
+                            val bnName = newCatObj.optString("nameBn", "").trim().ifEmpty { enName }
+                            AiNewCategoryProposal(name = enName, nameBn = bnName, type = catType)
+                        } else null
+
+                        AiTransactionProposal(
+                            operation = AiOperation.EDIT,
+                            targetTransactionId = targetTransactionId,
+                            transactionType = txType,
+                            amount = amount,
+                            dateDdMmYyyy = proposalObj.optString("date", "").trim(),
+                            description = proposalObj.optString("description", "").trim(),
+                            accountName = proposalObj.optString("accountName", "").trim(),
+                            fromAccountName = proposalObj.optString("fromAccountName", "").trim(),
+                            toAccountName = proposalObj.optString("toAccountName", "").trim(),
+                            existingCategoryName = proposalObj.optString("existingCategoryName", "").trim(),
+                            newCategory = newCategory,
+                            personName = proposalObj.optString("personName", "").trim(),
+                            fundName = proposalObj.optString("fundName", "").trim(),
+                            notes = proposalObj.optString("notes", "").trim()
+                        )
+                    }
+                }
+                AiOperation.ADD -> {
+                    if (txType == null || amount.isBlank()) {
+                        null
+                    } else {
+                        val newCatObj = proposalObj.optJSONObject("newCategory")
+                        val newCategory = if (newCatObj != null && !newCatObj.optString("name").isNullOrBlank()) {
+                            val catTypeStr = newCatObj.optString("type", "EXPENSE").trim().uppercase()
+                            val catType = if (catTypeStr == "INCOME") CategoryType.INCOME else CategoryType.EXPENSE
+                            val enName = newCatObj.optString("name", "").trim()
+                            val bnName = newCatObj.optString("nameBn", "").trim().ifEmpty { enName }
+                            AiNewCategoryProposal(name = enName, nameBn = bnName, type = catType)
+                        } else null
+
+                        AiTransactionProposal(
+                            operation = AiOperation.ADD,
+                            targetTransactionId = null,
+                            transactionType = txType,
+                            amount = amount,
+                            dateDdMmYyyy = proposalObj.optString("date", "").trim(),
+                            description = proposalObj.optString("description", "").trim(),
+                            accountName = proposalObj.optString("accountName", "").trim(),
+                            fromAccountName = proposalObj.optString("fromAccountName", "").trim(),
+                            toAccountName = proposalObj.optString("toAccountName", "").trim(),
+                            existingCategoryName = proposalObj.optString("existingCategoryName", "").trim(),
+                            newCategory = newCategory,
+                            personName = proposalObj.optString("personName", "").trim(),
+                            fundName = proposalObj.optString("fundName", "").trim(),
+                            notes = proposalObj.optString("notes", "").trim()
+                        )
+                    }
+                }
             }
         } else null
 

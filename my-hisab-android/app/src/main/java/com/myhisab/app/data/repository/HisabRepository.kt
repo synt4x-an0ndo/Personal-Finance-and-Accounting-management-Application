@@ -1,6 +1,7 @@
 package com.myhisab.app.data.repository
 
 import androidx.room.withTransaction
+import com.myhisab.app.data.ai.AiOperation
 import com.myhisab.app.data.ai.AiTransactionProposal
 import com.myhisab.app.data.backup.BackupPayload
 import com.myhisab.app.data.backup.BackupSerializer
@@ -186,6 +187,15 @@ class HisabRepository(
 
     suspend fun executeAiProposal(proposal: AiTransactionProposal): TransactionEntity =
         db.withTransaction {
+            if (proposal.operation == AiOperation.DELETE) {
+                val targetId = proposal.targetTransactionId
+                    ?: throw IllegalArgumentException("Missing transaction ID to delete.")
+                val targetTx = dao.getAllTransactions().firstOrNull { it.id == targetId }
+                    ?: throw IllegalArgumentException("Transaction #$targetId was not found.")
+                engine.deleteTransaction(store, targetId)
+                return@withTransaction targetTx
+            }
+
             engine.ensureSeedCategories(store)
             val defaultCash = engine.ensureDefaultCashAccount(store)
             val allAccounts = dao.getAllAccounts()
@@ -263,6 +273,7 @@ class HisabRepository(
             engine.saveTransaction(
                 store,
                 TransactionRequest(
+                    id = if (proposal.operation == AiOperation.EDIT) proposal.targetTransactionId else null,
                     type = proposal.transactionType,
                     amountText = proposal.amount,
                     dateDdMmYyyy = dateStr,

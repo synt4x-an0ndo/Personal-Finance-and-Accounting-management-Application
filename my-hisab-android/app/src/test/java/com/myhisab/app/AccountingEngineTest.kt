@@ -1,6 +1,7 @@
 package com.myhisab.app
 
 import com.myhisab.app.data.ai.AiActionType
+import com.myhisab.app.data.ai.AiOperation
 import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.data.backup.BackupPayload
 import com.myhisab.app.data.backup.BackupSerializer
@@ -892,5 +893,51 @@ class AccountingEngineTest {
         assertEquals(1_200_000L, janCycle3.selectedMonthOpeningBalancePoisha)
         assertEquals(0L, janCycle3.totalExpensesPoisha)
         assertEquals(1_200_000L, janCycle3.totalAvailableBalancePoisha)
+    }
+
+    @Test
+    fun test23_aiDeleteAndEditProposalParsing() {
+        val deleteJson = """
+            {
+              "action": "confirm_action",
+              "reply": "আমি কি ০৪-১২-২০২৬ তারিখের ১৯,০০০ টাকা (ব্যালেন্স যোগ) এন্ট্রিটি মুছে ফেলবো?",
+              "proposal": {
+                "operation": "DELETE",
+                "targetTransactionId": 42,
+                "transactionType": "OTHER_DEPOSIT",
+                "amount": "19000",
+                "date": "04-12-2026",
+                "description": "ব্যালেন্স যোগ",
+                "accountName": "Bank Account"
+              }
+            }
+        """.trimIndent()
+        val delParsed = GroqAiClient.parseAiResponseJson(deleteJson)
+        assertEquals(AiActionType.CONFIRM_ACTION, delParsed.action)
+        assertEquals(AiOperation.DELETE, delParsed.proposal?.operation)
+        assertEquals(42L, delParsed.proposal?.targetTransactionId)
+        assertEquals("19000", delParsed.proposal?.amount)
+
+        val editJson = """
+            {
+              "action": "confirm_action",
+              "reply": "আমি কি এন্ট্রিটি আপডেট করে ৫০০ টাকা করবো?",
+              "proposal": {
+                "operation": "EDIT",
+                "targetTransactionId": 7,
+                "transactionType": "EXPENSE",
+                "amount": "500",
+                "date": "04-12-2026",
+                "description": "Lunch",
+                "accountName": "Cash in Hand",
+                "existingCategoryName": "Food"
+              }
+            }
+        """.trimIndent()
+        val editParsed = GroqAiClient.parseAiResponseJson(editJson)
+        assertEquals(AiActionType.CONFIRM_ACTION, editParsed.action)
+        assertEquals(AiOperation.EDIT, editParsed.proposal?.operation)
+        assertEquals(7L, editParsed.proposal?.targetTransactionId)
+        assertEquals("500", editParsed.proposal?.amount)
     }
 }

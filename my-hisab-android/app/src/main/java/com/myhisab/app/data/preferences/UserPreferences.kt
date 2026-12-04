@@ -32,6 +32,7 @@ data class UserPrefsState(
     val actualCashInHandPoisha: Long? = null,
     val noteCountsSerialized: String = "",
     val lastCountedDate: String = "",
+    val aiServerUrl: String = GroqAiClient.DEFAULT_SERVER_URL,
     val groqApiKey: String = "",
     val groqModel: String = GroqAiClient.DEFAULT_MODEL,
     val cycleStartDay: Int = 1
@@ -47,6 +48,7 @@ class UserPreferences(private val context: Context) {
         val ACTUAL_CASH_IN_HAND_POISHA = longPreferencesKey("actual_cash_in_hand_poisha")
         val NOTE_COUNTS = stringPreferencesKey("note_counts_serialized")
         val LAST_COUNTED_DATE = stringPreferencesKey("last_counted_date")
+        val AI_SERVER_URL = stringPreferencesKey("ai_server_url")
         val GROQ_API_KEY = stringPreferencesKey("groq_api_key")
         val GROQ_MODEL = stringPreferencesKey("groq_model")
         val CYCLE_START_DAY = intPreferencesKey("cycle_start_day")
@@ -67,6 +69,7 @@ class UserPreferences(private val context: Context) {
                 actualCashInHandPoisha = if (rawCash == null || rawCash < 0L) null else rawCash,
                 noteCountsSerialized = prefs[Keys.NOTE_COUNTS] ?: "",
                 lastCountedDate = prefs[Keys.LAST_COUNTED_DATE] ?: "",
+                aiServerUrl = prefs[Keys.AI_SERVER_URL] ?: GroqAiClient.DEFAULT_SERVER_URL,
                 groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
                 groqModel = prefs[Keys.GROQ_MODEL]?.takeIf {
                     it.isNotBlank() && it != "llama-3.3-70b-versatile" && it != "llama-3.1-8b-instant"
@@ -111,6 +114,10 @@ class UserPreferences(private val context: Context) {
             it.remove(Keys.NOTE_COUNTS)
             it.remove(Keys.LAST_COUNTED_DATE)
         }
+    }
+
+    suspend fun setAiServerUrl(url: String) {
+        context.dataStore.edit { it[Keys.AI_SERVER_URL] = url.trim().trimEnd('/') }
     }
 
     suspend fun setGroqApiKey(apiKey: String) {
