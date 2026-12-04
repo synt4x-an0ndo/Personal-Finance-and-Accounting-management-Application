@@ -80,20 +80,30 @@ class HisabRepository(
     val fundsFlow: Flow<List<FundEntity>> = dao.observeFunds()
     val auditLogsFlow: Flow<List<AuditLogEntity>> = dao.observeAuditLogs()
 
-    fun observeDashboard(selectedMonthFlow: Flow<YearMonth>): Flow<DashboardSnapshot> = combine(
+    fun observeDashboard(
+        selectedMonthFlow: Flow<YearMonth>,
+        cycleStartDayFlow: Flow<Int>
+    ): Flow<DashboardSnapshot> = combine(
         dao.observeAccounts(),
         dao.observeTransactions(),
         dao.observeLedgerEntries(),
         dao.observeFundMovements(),
         dao.observePlannedItems(),
-        selectedMonthFlow
+        selectedMonthFlow,
+        cycleStartDayFlow
     ) { arr ->
         @Suppress("UNCHECKED_CAST")
-        arr[5] as YearMonth
+        (arr[5] as YearMonth) to (arr[6] as Int)
     }
         .conflate()
-        .map { selectedMonth ->
-            db.withTransaction { engine.computeDashboard(store, selectedMonth = selectedMonth) }
+        .map { (selectedMonth, cycleStartDay) ->
+            db.withTransaction {
+                engine.computeDashboard(
+                    store = store,
+                    selectedMonth = selectedMonth,
+                    cycleStartDay = cycleStartDay
+                )
+            }
         }
         .flowOn(Dispatchers.IO)
 

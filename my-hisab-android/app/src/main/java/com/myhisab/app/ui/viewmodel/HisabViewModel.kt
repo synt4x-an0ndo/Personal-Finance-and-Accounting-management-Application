@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,7 +81,10 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         .catch { emit(UserPrefsState()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPrefsState())
 
-    val dashboard: StateFlow<DashboardSnapshot?> = repo.observeDashboard(_selectedMonth)
+    val dashboard: StateFlow<DashboardSnapshot?> = repo.observeDashboard(
+        selectedMonthFlow = _selectedMonth,
+        cycleStartDayFlow = prefs.stateFlow.map { it.cycleStartDay }.distinctUntilChanged()
+    )
         .catch { e -> _statusMessage.value = e.message ?: "Unable to load dashboard." }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -406,8 +411,11 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         val contextJson = JSONObject().apply {
             put("todayDateDdMmYyyy", todayStr)
             put("selectedMonth", _selectedMonth.value.toString())
+            put("cycleStartDay", prefsState.value.cycleStartDay)
             put("appLanguage", langPref)
             if (snap != null) {
+                put("activePeriodStart", MoneyAndDate.formatDateDdMmYyyy(snap.periodStartDate))
+                put("activePeriodEnd", MoneyAndDate.formatDateDdMmYyyy(snap.periodEndDate))
                 put("summaryBDT", JSONObject().apply {
                     put("cashInHand", MoneyAndDate.formatPoisha(snap.cashBalancePoisha))
                     put("bankBalance", MoneyAndDate.formatPoisha(snap.bankBalancePoisha))
@@ -540,6 +548,17 @@ STRICT RULES:
 
     fun setSelectedMonth(ym: YearMonth) {
         _selectedMonth.value = ym
+    }
+
+    fun setCycleStartDay(day: Int) {
+        val safeDay = day.coerceIn(1, 31)
+        viewModelScope.launch {
+            prefs.setCycleStartDay(safeDay)
+            _statusMessage.value = bn(
+                "Monthly cycle now starts on day $safeDay.",
+                "মাসের হিসাব এখন থেকে প্রতি মাসের $safeDay তারিখ থেকে চলবে।"
+            )
+        }
     }
 
     fun previousMonth() {

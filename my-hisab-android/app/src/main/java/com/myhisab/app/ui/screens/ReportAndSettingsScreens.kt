@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import com.myhisab.app.data.local.entity.AuditLogEntity
 import com.myhisab.app.data.local.entity.CategoryEntity
 import com.myhisab.app.data.preferences.UserPrefsState
+import com.myhisab.app.domain.engine.AccountingEngine
 import com.myhisab.app.domain.engine.DashboardSnapshot
 import com.myhisab.app.domain.engine.IntegrityReport
 import com.myhisab.app.domain.engine.MoneyAndDate
@@ -106,8 +107,10 @@ fun ReportsScreen(
     strings: AppStrings,
     language: AppLanguage,
     selectedMonth: YearMonth,
+    cycleStartDay: Int = 1,
     snapshot: DashboardSnapshot?,
     onSelectMonth: (YearMonth) -> Unit,
+    onChangeCycleStartDay: (Int) -> Unit = {},
     loadReport: suspend (LocalDate, LocalDate) -> Result<PeriodReport>,
     onExportCsv: (android.net.Uri, PeriodReport) -> Unit,
     onExportPdf: (android.net.Uri, PeriodReport) -> Unit
@@ -120,10 +123,10 @@ fun ReportsScreen(
     var customTo by remember { mutableStateOf(today) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
 
-    val (fromDate, toDate) = remember(activeTab, selectedMonth, selectedYear, customFrom, customTo, today) {
+    val (fromDate, toDate) = remember(activeTab, selectedMonth, cycleStartDay, selectedYear, customFrom, customTo, today) {
         when (activeTab) {
             ReportTab.DAILY -> today to today
-            ReportTab.MONTHLY -> selectedMonth.atDay(1) to selectedMonth.atEndOfMonth()
+            ReportTab.MONTHLY -> AccountingEngine.computeCyclePeriod(selectedMonth, cycleStartDay)
             ReportTab.YEARLY -> LocalDate.of(selectedYear, 1, 1) to LocalDate.of(selectedYear, 12, 31)
             ReportTab.CUSTOM -> customFrom to customTo
         }
@@ -166,7 +169,9 @@ fun ReportsScreen(
                 MonthSelectorBar(
                     selectedMonth = selectedMonth,
                     language = language,
-                    onSelectMonth = onSelectMonth
+                    onSelectMonth = onSelectMonth,
+                    cycleStartDay = cycleStartDay,
+                    onChangeCycleStartDay = onChangeCycleStartDay
                 )
             }
         }
@@ -938,7 +943,7 @@ fun BuildInfoScreen(
                         )
                         BuildRow(if (strings.isBn) "অ্যাপের নাম" else "App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.3 (Build 10)")
+                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.4 (Build 11)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(if (strings.isBn) "প্যাকেজ আইডি" else "Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

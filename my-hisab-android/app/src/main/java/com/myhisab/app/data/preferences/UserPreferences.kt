@@ -5,6 +5,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -32,7 +33,8 @@ data class UserPrefsState(
     val noteCountsSerialized: String = "",
     val lastCountedDate: String = "",
     val groqApiKey: String = "",
-    val groqModel: String = GroqAiClient.DEFAULT_MODEL
+    val groqModel: String = GroqAiClient.DEFAULT_MODEL,
+    val cycleStartDay: Int = 1
 )
 
 class UserPreferences(private val context: Context) {
@@ -47,6 +49,7 @@ class UserPreferences(private val context: Context) {
         val LAST_COUNTED_DATE = stringPreferencesKey("last_counted_date")
         val GROQ_API_KEY = stringPreferencesKey("groq_api_key")
         val GROQ_MODEL = stringPreferencesKey("groq_model")
+        val CYCLE_START_DAY = intPreferencesKey("cycle_start_day")
     }
 
     val stateFlow: Flow<UserPrefsState> = context.dataStore.data
@@ -67,7 +70,8 @@ class UserPreferences(private val context: Context) {
                 groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
                 groqModel = prefs[Keys.GROQ_MODEL]?.takeIf {
                     it.isNotBlank() && it != "llama-3.3-70b-versatile" && it != "llama-3.1-8b-instant"
-                } ?: GroqAiClient.DEFAULT_MODEL
+                } ?: GroqAiClient.DEFAULT_MODEL,
+                cycleStartDay = (prefs[Keys.CYCLE_START_DAY] ?: 1).coerceIn(1, 31)
             )
         }
 
@@ -115,6 +119,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setGroqModel(model: String) {
         context.dataStore.edit { it[Keys.GROQ_MODEL] = model.trim().ifEmpty { GroqAiClient.DEFAULT_MODEL } }
+    }
+
+    suspend fun setCycleStartDay(day: Int) {
+        context.dataStore.edit { it[Keys.CYCLE_START_DAY] = day.coerceIn(1, 31) }
     }
 
     fun verifyPin(pin: String, savedHash: String): Boolean =

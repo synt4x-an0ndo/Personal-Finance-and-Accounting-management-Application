@@ -18,6 +18,7 @@ import com.myhisab.app.domain.model.PlannedStatus
 import com.myhisab.app.domain.model.TransactionType
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 interface LedgerStore {
     suspend fun getAccounts(): List<AccountEntity>
@@ -117,6 +118,9 @@ data class MonthlyBarPoint(
 
 data class DashboardSnapshot(
     val selectedMonth: YearMonth,
+    val periodStartDate: LocalDate,
+    val periodEndDate: LocalDate,
+    val cycleStartDay: Int,
     val selectedMonthOpeningBalancePoisha: Long,
     val selectedMonthClosingBalancePoisha: Long,
     val totalAvailableBalancePoisha: Long,
@@ -888,7 +892,8 @@ class AccountingEngine {
     suspend fun computeDashboard(
         store: LedgerStore,
         referenceDate: LocalDate = MoneyAndDate.todayDhaka(),
-        selectedMonth: YearMonth = YearMonth.from(referenceDate)
+        selectedMonth: YearMonth = YearMonth.from(referenceDate),
+        cycleStartDay: Int = 1
     ): DashboardSnapshot {
         val accounts = store.getAccounts()
         val categories = store.getCategories()
@@ -899,52 +904,53 @@ class AccountingEngine {
         val movements = store.getFundMovements()
         val plannedItems = store.getPlannedItems()
 
+        val safeCycleDay = cycleStartDay.coerceIn(1, 31)
+        val (periodStart, periodEnd) = computeCyclePeriod(selectedMonth, safeCycleDay)
+        val periodStartMs = MoneyAndDate.dateToStartMillis(periodStart)
+        val periodEndMs = MoneyAndDate.dateToEndMillis(periodEnd)
+        val txTimeMap = transactions.associate { it.id to it.occurredAtMillis }
+
+        // Cumulative standing as of the end of the selected period (<= periodEndMs)
+        val entriesUpToEnd = entries.filter { (txTimeMap[it.transactionId] ?: Long.MAX_VALUE) <= periodEndMs }
+        val txsUpToEnd = transactions.filter { it.occurredAtMillis <= periodEndMs }
+        val movementsUpToEnd = movements.filter { (txTimeMap[it.transactionId] ?: Long.MAX_VALUE) <= periodEndMs }
+
         val accountSummaries = accounts.map { acc ->
-            val bal = entries.filter { it.accountId == acc.id }.sumOf { it.debitPoisha - it.creditPoisha }
+            val bal = entriesUpToEnd.filter { it.accountId == acc.id }.sumOf { it.debitPoisha - it.creditPoisha }
             AccountSummary(account = acc, currentBalancePoisha = bal)
         }
         val totalAvailable = accountSummaries.sumOf { it.currentBalancePoisha }
         val cashAccountIds = accounts.filter { it.type == AccountType.CASH }.map { it.id }.toSet()
-        val cashInflows = entries.filter { it.accountId in cashAccountIds }.sumOf { it.debitPoisha }
-        val cashOutflows = entries.filter { it.accountId in cashAccountIds }.sumOf { it.creditPoisha }
+        val cashInflows = entriesUpToEnd.filter { it.accountId in cashAccountIds }.sumOf { it.debitPoisha }
+        val cashOutflows = entriesUpToEnd.filter { it.accountId in cashAccountIds }.sumOf { it.creditPoisha }
         val cashBalance = cashInflows - cashOutflows
         val bankBalance = accountSummaries.filter { it.account.type == AccountType.BANK }.sumOf { it.currentBalancePoisha }
 
-        val totalIncome = transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPoisha }
-        val totalExpenses = transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPoisha }
-        val totalBorrowed = transactions.filter {
-            (it.type == TransactionType.BORROWED || it.type == TransactionType.OPENING_LIABILITY) && !it.isOpeningRecord
-        }.sumOf { it.amountPoisha }
-        val totalLent = transactions.filter { it.type == TransactionType.LENT }.sumOf { it.amountPoisha }
-
-        val outstandingDebt = entries.filter { it.code == LedgerCode.LIABILITY }.sumOf { it.creditPoisha - it.debitPoisha }
-        val outstandingReceivables = entries.filter { it.code == LedgerCode.RECEIVABLE }.sumOf { it.debitPoisha - it.creditPoisha }
+        val outstandingDebt = entriesUpToEnd.filter { it.code == LedgerCode.LIABILITY }.sumOf { it.creditPoisha - it.debitPoisha }
+        val outstandingReceivables = entriesUpToEnd.filter { it.code == LedgerCode.RECEIVABLE }.sumOf { it.debitPoisha - it.creditPoisha }
         val netWorth = totalAvailable + outstandingReceivables - outstandingDebt
 
-        val monthStart = selectedMonth.atDay(1)
-        val monthEnd = selectedMonth.atEndOfMonth()
-        val monthStartMs = MoneyAndDate.dateToStartMillis(monthStart)
-        val monthEndMs = MoneyAndDate.dateToEndMillis(monthEnd)
-        val txTimeMap = transactions.associate { it.id to it.occurredAtMillis }
-
         val selectedMonthOpeningBalance = entries
-            .filter { e -> e.accountId != null && (txTimeMap[e.transactionId] ?: Long.MAX_VALUE) < monthStartMs }
+            .filter { e -> e.accountId != null && (txTimeMap[e.transactionId] ?: Long.MAX_VALUE) < periodStartMs }
             .sumOf { it.debitPoisha - it.creditPoisha }
-        val selectedMonthClosingBalance = entries
-            .filter { e -> e.accountId != null && (txTimeMap[e.transactionId] ?: Long.MAX_VALUE) <= monthEndMs }
-            .sumOf { it.debitPoisha - it.creditPoisha }
+        val selectedMonthClosingBalance = totalAvailable
 
-        val monthTxs = transactions.filter { it.occurredAtMillis in monthStartMs..monthEndMs }
-        val monthIncome = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPoisha }
-        val monthExpenses = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPoisha }
+        // Period activity strictly inside [periodStartMs .. periodEndMs]
+        val periodTxs = transactions.filter { it.occurredAtMillis in periodStartMs..periodEndMs }
+        val monthIncome = periodTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPoisha }
+        val monthExpenses = periodTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPoisha }
+        val periodBorrowed = periodTxs.filter {
+            (it.type == TransactionType.BORROWED || it.type == TransactionType.OPENING_LIABILITY) && !it.isOpeningRecord
+        }.sumOf { it.amountPoisha }
+        val periodLent = periodTxs.filter { it.type == TransactionType.LENT }.sumOf { it.amountPoisha }
 
         val livingCategoryNames = setOf("Food", "Accommodation", "Internet")
         val livingCatIds = categories.filter { it.name in livingCategoryNames }.map { it.id }.toSet()
-        val livingSpent = monthTxs.filter { it.type == TransactionType.EXPENSE && it.categoryId in livingCatIds }.sumOf { it.amountPoisha }
+        val livingSpent = periodTxs.filter { it.type == TransactionType.EXPENSE && it.categoryId in livingCatIds }.sumOf { it.amountPoisha }
         val livingBudgetTotal = plannedItems.filter { it.itemType == PlannedItemType.LIVING_BUDGET }.sumOf { it.amountPoisha }
 
         val fundSummaries = funds.map { fund ->
-            val fMoves = movements.filter { it.fundId == fund.id }
+            val fMoves = movementsUpToEnd.filter { it.fundId == fund.id }
             val original = fMoves.filter { it.flow == FundFlow.IN }.sumOf { it.amountPoisha }
             val spent = fMoves.filter { it.flow == FundFlow.OUT }.sumOf { it.amountPoisha }
             val personName = fund.sourcePersonId?.let { pid -> people.firstOrNull { it.id == pid }?.name } ?: ""
@@ -958,7 +964,7 @@ class AccountingEngine {
         }
 
         val debtPositions = people.map { person ->
-            val personTxs = transactions.filter { it.personId == person.id }
+            val personTxs = txsUpToEnd.filter { it.personId == person.id }
             val openingDebt = personTxs.filter { it.type == TransactionType.OPENING_LIABILITY }.sumOf { it.amountPoisha }
             val newBorrowed = personTxs.filter { it.type == TransactionType.BORROWED }.sumOf { it.amountPoisha }
             val repaid = personTxs.filter { it.type == TransactionType.DEBT_REPAYMENT }.sumOf { it.amountPoisha }
@@ -983,12 +989,13 @@ class AccountingEngine {
             )
         }
 
-        // Charts anchored around selectedMonth (or referenceDate for last 7 days when viewing current month)
+        // Charts anchored around selectedMonth + cycleStartDay
         val currentYm = selectedMonth
         val monthlyChart = (5 downTo 0).map { offset ->
             val ym = currentYm.minusMonths(offset.toLong())
-            val start = MoneyAndDate.dateToStartMillis(ym.atDay(1))
-            val end = MoneyAndDate.dateToEndMillis(ym.atEndOfMonth())
+            val (cStart, cEnd) = computeCyclePeriod(ym, safeCycleDay)
+            val start = MoneyAndDate.dateToStartMillis(cStart)
+            val end = MoneyAndDate.dateToEndMillis(cEnd)
             val sliceTxs = transactions.filter { it.occurredAtMillis in start..end }
             MonthlyBarPoint(
                 label = ym.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
@@ -997,7 +1004,10 @@ class AccountingEngine {
             )
         }
 
-        val dailyAnchor = if (selectedMonth == YearMonth.from(referenceDate)) referenceDate else selectedMonth.atEndOfMonth()
+        val dailyAnchor = when {
+            !referenceDate.isBefore(periodStart) && !referenceDate.isAfter(periodEnd) -> referenceDate
+            else -> periodEnd
+        }
         val dailySpendingChart = (6 downTo 0).map { offset ->
             val d = dailyAnchor.minusDays(offset.toLong())
             val start = MoneyAndDate.dateToStartMillis(d)
@@ -1008,7 +1018,7 @@ class AccountingEngine {
             ChartSlice(label = d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }, valuePoisha = spent)
         }
 
-        val expenseByCategoryChart = monthTxs
+        val expenseByCategoryChart = periodTxs
             .filter { it.type == TransactionType.EXPENSE && it.categoryId != null }
             .groupBy { it.categoryId!! }
             .map { (catId, txs) ->
@@ -1025,11 +1035,10 @@ class AccountingEngine {
             .filter { it.remainingDebtPoisha > 0L }
             .map { ChartSlice(label = it.person.name, valuePoisha = it.remainingDebtPoisha) }
 
-        val todayYm = YearMonth.from(referenceDate)
         val elapsedDays = when {
-            selectedMonth == todayYm -> referenceDate.dayOfMonth.coerceAtLeast(1).toLong()
-            selectedMonth.isBefore(todayYm) -> selectedMonth.lengthOfMonth().toLong()
-            else -> 1L
+            referenceDate.isBefore(periodStart) -> 1L
+            !referenceDate.isAfter(periodEnd) -> (ChronoUnit.DAYS.between(periodStart, referenceDate) + 1L).coerceAtLeast(1L)
+            else -> (ChronoUnit.DAYS.between(periodStart, periodEnd) + 1L).coerceAtLeast(1L)
         }
         val dailyAverage = monthExpenses / elapsedDays
         val restrictedFundRemaining = fundSummaries.sumOf { it.remainingPoisha }.coerceAtLeast(0L)
@@ -1037,6 +1046,9 @@ class AccountingEngine {
 
         return DashboardSnapshot(
             selectedMonth = selectedMonth,
+            periodStartDate = periodStart,
+            periodEndDate = periodEnd,
+            cycleStartDay = safeCycleDay,
             selectedMonthOpeningBalancePoisha = selectedMonthOpeningBalance,
             selectedMonthClosingBalancePoisha = selectedMonthClosingBalance,
             totalAvailableBalancePoisha = totalAvailable,
@@ -1046,10 +1058,10 @@ class AccountingEngine {
             cashInflowsPoisha = cashInflows,
             cashOutflowsPoisha = cashOutflows,
             bankBalancePoisha = bankBalance,
-            totalIncomePoisha = totalIncome,
-            totalExpensesPoisha = totalExpenses,
-            totalBorrowedPoisha = totalBorrowed,
-            totalLentPoisha = totalLent,
+            totalIncomePoisha = monthIncome,
+            totalExpensesPoisha = monthExpenses,
+            totalBorrowedPoisha = periodBorrowed,
+            totalLentPoisha = periodLent,
             outstandingDebtPoisha = outstandingDebt,
             outstandingReceivablesPoisha = outstandingReceivables,
             netWorthPoisha = netWorth,
@@ -1227,5 +1239,20 @@ class AccountingEngine {
             candidates.firstOrNull { it.name.equals(matchedName, ignoreCase = true) }?.let { return it }
         }
         return candidates.firstOrNull { text.contains(it.name.lowercase()) }
+    }
+
+    companion object {
+        fun computeCyclePeriod(selectedMonth: YearMonth, cycleStartDay: Int): Pair<LocalDate, LocalDate> {
+            val safeStart = cycleStartDay.coerceIn(1, 31)
+            val start = selectedMonth.atDay(safeStart.coerceAtMost(selectedMonth.lengthOfMonth()))
+            val end = if (safeStart == 1) {
+                selectedMonth.atEndOfMonth()
+            } else {
+                val nextMonth = selectedMonth.plusMonths(1)
+                val nextStart = nextMonth.atDay(safeStart.coerceAtMost(nextMonth.lengthOfMonth()))
+                nextStart.minusDays(1)
+            }
+            return start to end
+        }
     }
 }

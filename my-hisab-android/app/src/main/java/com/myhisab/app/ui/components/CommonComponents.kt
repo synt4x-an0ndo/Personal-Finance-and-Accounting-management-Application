@@ -2,6 +2,7 @@ package com.myhisab.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,9 +31,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +57,7 @@ import com.myhisab.app.data.local.entity.AccountEntity
 import com.myhisab.app.data.local.entity.CategoryEntity
 import com.myhisab.app.data.local.entity.PersonEntity
 import com.myhisab.app.data.local.entity.TransactionEntity
+import com.myhisab.app.domain.engine.AccountingEngine
 import com.myhisab.app.domain.engine.MoneyAndDate
 import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.domain.model.TransactionType
@@ -61,6 +66,7 @@ import com.myhisab.app.ui.theme.DebtAmber
 import com.myhisab.app.ui.theme.EmeraldDeep
 import com.myhisab.app.ui.theme.ExpenseRed
 import com.myhisab.app.ui.theme.TransferBlue
+import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -231,6 +237,11 @@ private val BN_MONTHS = listOf(
     "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"
 )
 
+private val BN_MONTHS_SHORT = listOf(
+    "জানু", "ফেব্রু", "মার্চ", "এপ্রি", "মে", "জুন",
+    "জুলা", "আগ", "সেপ্টে", "অক্টো", "নভে", "ডিসে"
+)
+
 fun formatMonthLabel(ym: YearMonth, language: AppLanguage): String {
     return if (language == AppLanguage.BN) {
         "${BN_MONTHS[ym.monthValue - 1]} ${ym.year}"
@@ -239,14 +250,31 @@ fun formatMonthLabel(ym: YearMonth, language: AppLanguage): String {
     }
 }
 
+fun formatShortDateLabel(date: LocalDate, language: AppLanguage): String {
+    return if (language == AppLanguage.BN) {
+        "${date.dayOfMonth} ${BN_MONTHS_SHORT[date.monthValue - 1]} ${date.year}"
+    } else {
+        "${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)} ${date.year}"
+    }
+}
+
+fun formatDateRangeLabel(start: LocalDate, end: LocalDate, language: AppLanguage): String {
+    return "${formatShortDateLabel(start, language)} – ${formatShortDateLabel(end, language)}"
+}
+
 @Composable
 fun MonthSelectorBar(
     selectedMonth: YearMonth,
     language: AppLanguage,
     onSelectMonth: (YearMonth) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cycleStartDay: Int = 1,
+    onChangeCycleStartDay: ((Int) -> Unit)? = null
 ) {
     var showPicker by remember { mutableStateOf(false) }
+    val (periodStart, periodEnd) = remember(selectedMonth, cycleStartDay) {
+        AccountingEngine.computeCyclePeriod(selectedMonth, cycleStartDay)
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -254,37 +282,60 @@ fun MonthSelectorBar(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { onSelectMonth(selectedMonth.minusMonths(1)) }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month", tint = EmeraldDeep)
-            }
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
             Row(
-                modifier = Modifier
-                    .clickable { showPicker = true }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp))
-                Text(
-                    text = formatMonthLabel(selectedMonth, language),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EmeraldDeep
-                )
-            }
-            IconButton(onClick = { onSelectMonth(selectedMonth.plusMonths(1)) }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month", tint = EmeraldDeep)
+                IconButton(onClick = { onSelectMonth(selectedMonth.minusMonths(1)) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month", tint = EmeraldDeep)
+                }
+                Column(
+                    modifier = Modifier
+                        .clickable { showPicker = true }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = formatMonthLabel(selectedMonth, language),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                    }
+                    Text(
+                        text = if (onChangeCycleStartDay != null) {
+                            if (language == AppLanguage.BN) {
+                                "${formatDateRangeLabel(periodStart, periodEnd, language)} • শুরুর দিন: ${cycleStartDay} ▾"
+                            } else {
+                                "${formatDateRangeLabel(periodStart, periodEnd, language)} • Day $cycleStartDay ▾"
+                            }
+                        } else {
+                            formatDateRangeLabel(periodStart, periodEnd, language)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = { onSelectMonth(selectedMonth.plusMonths(1)) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month", tint = EmeraldDeep)
+                }
             }
         }
     }
 
     if (showPicker) {
         var pickerYear by remember(selectedMonth) { mutableIntStateOf(selectedMonth.year) }
+        var draftStartDay by remember(cycleStartDay) { mutableIntStateOf(cycleStartDay.coerceIn(1, 31)) }
+        val previewRange = remember(selectedMonth, draftStartDay) {
+            AccountingEngine.computeCyclePeriod(selectedMonth, draftStartDay)
+        }
         AlertDialog(
             onDismissRequest = { showPicker = false },
             title = {
@@ -308,7 +359,7 @@ fun MonthSelectorBar(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (0 until 4).forEach { rowIdx ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -326,6 +377,7 @@ fun MonthSelectorBar(
                                     selected = ym == selectedMonth,
                                     onClick = {
                                         onSelectMonth(ym)
+                                        onChangeCycleStartDay?.invoke(draftStartDay)
                                         showPicker = false
                                     },
                                     label = { Text(shortLabel, maxLines = 1) },
@@ -334,12 +386,67 @@ fun MonthSelectorBar(
                             }
                         }
                     }
+
+                    if (onChangeCycleStartDay != null) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                        Text(
+                            text = if (language == AppLanguage.BN) {
+                                "মাসের হিসাব শুরুর তারিখ: প্রতি মাসের $draftStartDay তারিখ"
+                            } else {
+                                "Monthly cycle starts on day $draftStartDay"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EmeraldDeep
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(1, 3, 5, 10, 15, 20, 25).forEach { presetDay ->
+                                FilterChip(
+                                    selected = draftStartDay == presetDay,
+                                    onClick = { draftStartDay = presetDay },
+                                    label = { Text(if (language == AppLanguage.BN) "$presetDay তাং" else "Day $presetDay") }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { if (draftStartDay > 1) draftStartDay -= 1 },
+                                enabled = draftStartDay > 1
+                            ) { Text("-1") }
+                            Text(
+                                text = formatDateRangeLabel(previewRange.first, previewRange.second, language),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = { if (draftStartDay < 31) draftStartDay += 1 },
+                                enabled = draftStartDay < 31
+                            ) { Text("+1") }
+                        }
+                        Button(
+                            onClick = {
+                                onChangeCycleStartDay(draftStartDay)
+                                showPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (language == AppLanguage.BN) "এই তারিখ থেকে হিসাব চালু করুন" else "Apply Start Day $draftStartDay")
+                        }
+                    }
                 }
             },
             confirmButton = {
                 val todayYm = YearMonth.from(MoneyAndDate.todayDhaka())
                 TextButton(onClick = {
                     onSelectMonth(todayYm)
+                    onChangeCycleStartDay?.invoke(draftStartDay)
                     showPicker = false
                 }) {
                     Text(if (language == AppLanguage.BN) "চলতি মাস" else "Current Month")

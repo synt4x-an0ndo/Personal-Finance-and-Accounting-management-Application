@@ -69,6 +69,7 @@ import com.myhisab.app.domain.model.TransactionType
 import com.myhisab.app.ui.components.MetricCard
 import com.myhisab.app.ui.components.MonthSelectorBar
 import com.myhisab.app.ui.components.TransactionRowCard
+import com.myhisab.app.ui.components.formatDateRangeLabel
 import com.myhisab.app.ui.components.formatMonthLabel
 import com.myhisab.app.ui.i18n.AppStrings
 import com.myhisab.app.ui.theme.DebtAmber
@@ -82,11 +83,13 @@ fun OverviewScreen(
     strings: AppStrings,
     language: AppLanguage,
     selectedMonth: YearMonth,
+    cycleStartDay: Int = 1,
     snapshot: DashboardSnapshot?,
     recentTransactions: List<TransactionEntity>,
     categories: List<CategoryEntity>,
     people: List<PersonEntity>,
     onSelectMonth: (YearMonth) -> Unit,
+    onChangeCycleStartDay: (Int) -> Unit = {},
     onNavigateForm: (TransactionType) -> Unit,
     onNavigateAi: () -> Unit = {},
     onNavigateFunds: () -> Unit,
@@ -108,8 +111,8 @@ fun OverviewScreen(
     var pendingDeleteTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var showHandBreakdown by remember { mutableStateOf(false) }
 
-    val monthStartMs = remember(selectedMonth) { MoneyAndDate.dateToStartMillis(selectedMonth.atDay(1)) }
-    val monthEndMs = remember(selectedMonth) { MoneyAndDate.dateToEndMillis(selectedMonth.atEndOfMonth()) }
+    val monthStartMs = remember(snap.periodStartDate) { MoneyAndDate.dateToStartMillis(snap.periodStartDate) }
+    val monthEndMs = remember(snap.periodEndDate) { MoneyAndDate.dateToEndMillis(snap.periodEndDate) }
     val monthTransactions = remember(recentTransactions, monthStartMs, monthEndMs) {
         recentTransactions.filter { it.occurredAtMillis in monthStartMs..monthEndMs }
     }
@@ -147,10 +150,12 @@ fun OverviewScreen(
                 MonthSelectorBar(
                     selectedMonth = selectedMonth,
                     language = language,
-                    onSelectMonth = onSelectMonth
+                    onSelectMonth = onSelectMonth,
+                    cycleStartDay = cycleStartDay,
+                    onChangeCycleStartDay = onChangeCycleStartDay
                 )
                 val prevMonthLabel = formatMonthLabel(selectedMonth.minusMonths(1), language)
-                val currMonthLabel = formatMonthLabel(selectedMonth, language)
+                val rangeLabel = formatDateRangeLabel(snap.periodStartDate, snap.periodEndDate, language)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -159,18 +164,18 @@ fun OverviewScreen(
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = if (language == AppLanguage.BN) {
-                                "$prevMonthLabel থেকে জের: ${MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha)}  •  $currMonthLabel শেষে: ${MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha)}"
+                                "$prevMonthLabel থেকে জের: ${MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha)}  •  পিরিয়ড শেষে: ${MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha)}"
                             } else {
-                                "Carried from $prevMonthLabel: ${MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha)}  •  End of $currMonthLabel: ${MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha)}"
+                                "Carried from $prevMonthLabel: ${MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha)}  •  Period End: ${MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha)}"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = EmeraldDeep
                         )
                         Text(
                             text = if (language == AppLanguage.BN) {
-                                "এই মাসে আয়: ${MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha)}  •  খরচ: ${MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha)}"
+                                "$rangeLabel • আয়: ${MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha)}  •  খরচ: ${MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha)}"
                             } else {
-                                "Month Income: ${MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha)}  •  Month Expense: ${MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha)}"
+                                "$rangeLabel • Income: ${MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha)}  •  Expense: ${MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha)}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -335,16 +340,16 @@ fun OverviewScreen(
             }
         }
 
-        // All Remaining Dashboard Metrics (11 total metrics covered across hero + 2x4 grid)
+        // All Remaining Dashboard Metrics (Period activity + Period-end debt/receivables)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCard(strings.totalIncome, snap.totalIncomePoisha, Modifier.weight(1f), EmeraldDeep)
-                    MetricCard(strings.totalExpenses, snap.totalExpensesPoisha, Modifier.weight(1f), ExpenseRed)
+                    MetricCard(if (strings.isBn) "আয় (এই পিরিয়ড)" else "Income (Period)", snap.totalIncomePoisha, Modifier.weight(1f), EmeraldDeep)
+                    MetricCard(if (strings.isBn) "খরচ (এই পিরিয়ড)" else "Expense (Period)", snap.totalExpensesPoisha, Modifier.weight(1f), ExpenseRed)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricCard(strings.totalBorrowed, snap.totalBorrowedPoisha, Modifier.weight(1f), DebtAmber)
-                    MetricCard(strings.totalLent, snap.totalLentPoisha, Modifier.weight(1f), EmeraldPrimary)
+                    MetricCard(if (strings.isBn) "ধার গ্রহণ (এই পিরিয়ড)" else "Borrowed (Period)", snap.totalBorrowedPoisha, Modifier.weight(1f), DebtAmber)
+                    MetricCard(if (strings.isBn) "ধার দেওয়া (এই পিরিয়ড)" else "Lent (Period)", snap.totalLentPoisha, Modifier.weight(1f), EmeraldPrimary)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricCard(strings.outstandingDebt, snap.outstandingDebtPoisha, Modifier.weight(1f), ExpenseRed)
@@ -450,10 +455,10 @@ fun OverviewScreen(
             }
         }
 
-        // Recent Transactions (for selected month)
+        // Recent Transactions (for selected period)
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${strings.recentTransactions} (${formatMonthLabel(selectedMonth, language)})", style = MaterialTheme.typography.titleMedium)
+                Text("${strings.recentTransactions} (${formatDateRangeLabel(snap.periodStartDate, snap.periodEndDate, language)})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onNavigateTransactions) { Text(strings.viewAll) }
             }
         }

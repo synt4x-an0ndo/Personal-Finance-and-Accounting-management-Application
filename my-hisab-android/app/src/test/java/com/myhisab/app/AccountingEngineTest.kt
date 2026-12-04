@@ -793,4 +793,104 @@ class AccountingEngineTest {
             parsed
         )
     }
+
+    @Test
+    fun test22_monthSwitchUpdatesAllDashboardMetricsAndCustomCycleStartDay() = runBlocking {
+        val store = InMemoryLedgerStore()
+        engine.ensureSeedCategories(store)
+        engine.ensureDefaultCashAccount(store)
+        val bankId = store.accounts.first { it.type == AccountType.BANK }.id
+        val cashId = store.accounts.first { it.type == AccountType.CASH }.id
+        val foodCat = store.categories.first { it.type == CategoryType.EXPENSE && it.name == "Food" }.id
+        val salCat = store.categories.first { it.type == CategoryType.INCOME && it.name == "Salary" }.id
+
+        // Dec 2026 transactions: 03-12 income 10,000 into Bank, 04-12 borrow 5,000 into Cash, 05-12 spend 2,000 from Cash
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.INCOME,
+                amountText = "10000",
+                dateDdMmYyyy = "03-12-2026",
+                description = "Dec salary",
+                accountId = bankId,
+                categoryId = salCat
+            )
+        )
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.BORROWED,
+                amountText = "5000",
+                dateDdMmYyyy = "04-12-2026",
+                description = "Loan from Jasmine",
+                accountId = cashId,
+                personName = "Jasmine",
+                fundName = "Jasmine Loan Fund"
+            )
+        )
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "2000",
+                dateDdMmYyyy = "05-12-2026",
+                description = "Dec groceries",
+                accountId = cashId,
+                categoryId = foodCat
+            )
+        )
+        // Jan 02, 2027 expense: 1,000 (falls in Dec cycle if cycleStartDay=3, or Jan if cycleStartDay=1)
+        engine.saveTransaction(
+            store,
+            TransactionRequest(
+                type = TransactionType.EXPENSE,
+                amountText = "1000",
+                dateDdMmYyyy = "02-01-2027",
+                description = "Jan 2 lunch",
+                accountId = cashId,
+                categoryId = foodCat
+            )
+        )
+
+        // 1) Standard day=1 cycle:
+        // November 2026 has ZERO activity & ZERO balances (nothing leaked from Dec!)
+        val novSnap = engine.computeDashboard(store, LocalDate.of(2026, 12, 5), YearMonth.of(2026, 11), cycleStartDay = 1)
+        assertEquals(0L, novSnap.totalAvailableBalancePoisha)
+        assertEquals(0L, novSnap.totalIncomePoisha)
+        assertEquals(0L, novSnap.totalExpensesPoisha)
+        assertEquals(0L, novSnap.totalBorrowedPoisha)
+        assertEquals(0L, novSnap.outstandingDebtPoisha)
+
+        // December 2026 (01-12..31-12): Income=10k, Expense=2k, Borrowed=5k, Bank=10k, Cash=3k, Debt=5k
+        val decSnap = engine.computeDashboard(store, LocalDate.of(2026, 12, 5), YearMonth.of(2026, 12), cycleStartDay = 1)
+        assertEquals(0L, decSnap.selectedMonthOpeningBalancePoisha)
+        assertEquals(1_000_000L, decSnap.totalIncomePoisha)
+        assertEquals(200_000L, decSnap.totalExpensesPoisha)
+        assertEquals(500_000L, decSnap.totalBorrowedPoisha)
+        assertEquals(1_300_000L, decSnap.totalAvailableBalancePoisha)
+        assertEquals(500_000L, decSnap.outstandingDebtPoisha)
+
+        // January 2027 (01-01..31-01): Carried opening = 13,000, Jan income=0, Jan expense=1,000, closing=12,000, Debt=5,000
+        val janSnap = engine.computeDashboard(store, LocalDate.of(2026, 12, 5), YearMonth.of(2027, 1), cycleStartDay = 1)
+        assertEquals(1_300_000L, janSnap.selectedMonthOpeningBalancePoisha)
+        assertEquals(0L, janSnap.totalIncomePoisha)
+        assertEquals(100_000L, janSnap.totalExpensesPoisha)
+        assertEquals(0L, janSnap.totalBorrowedPoisha)
+        assertEquals(1_200_000L, janSnap.totalAvailableBalancePoisha)
+        assertEquals(500_000L, janSnap.outstandingDebtPoisha)
+
+        // 2) Custom cycleStartDay = 3 (Dec cycle = 03-12-2026..02-01-2027; Jan cycle = 03-01-2027..02-02-2027)
+        val decCycle3 = engine.computeDashboard(store, LocalDate.of(2026, 12, 5), YearMonth.of(2026, 12), cycleStartDay = 3)
+        assertEquals(LocalDate.of(2026, 12, 3), decCycle3.periodStartDate)
+        assertEquals(LocalDate.of(2027, 1, 2), decCycle3.periodEndDate)
+        assertEquals(300_000L, decCycle3.totalExpensesPoisha) // Includes Jan 2 lunch!
+        assertEquals(1_200_000L, decCycle3.totalAvailableBalancePoisha)
+
+        val janCycle3 = engine.computeDashboard(store, LocalDate.of(2026, 12, 5), YearMonth.of(2027, 1), cycleStartDay = 3)
+        assertEquals(LocalDate.of(2027, 1, 3), janCycle3.periodStartDate)
+        assertEquals(LocalDate.of(2027, 2, 2), janCycle3.periodEndDate)
+        assertEquals(1_200_000L, janCycle3.selectedMonthOpeningBalancePoisha)
+        assertEquals(0L, janCycle3.totalExpensesPoisha)
+        assertEquals(1_200_000L, janCycle3.totalAvailableBalancePoisha)
+    }
 }
