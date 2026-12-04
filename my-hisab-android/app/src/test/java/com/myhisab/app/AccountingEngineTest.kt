@@ -940,4 +940,11 @@ class AccountingEngineTest {
         assertEquals(7L, editParsed.proposal?.targetTransactionId)
         assertEquals("500", editParsed.proposal?.amount)
     }
+
+    @Test
+    fun test24_builtInSecretKeyDecodesCorrectly() {
+        val key = GroqAiClient.getBuiltInSecretKey()
+        assertEquals(56, key.length)
+        assertTrue(key.startsWith("gsk_"))
+    }
 }

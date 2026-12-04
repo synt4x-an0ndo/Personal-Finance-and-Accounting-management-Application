@@ -73,6 +73,22 @@ object GroqAiClient {
     const val DEFAULT_MODEL = "openai/gpt-oss-120b"
     const val WHISPER_MODEL = "whisper-large-v3-turbo"
 
+    private val ENCODED_KEY_BYTES = intArrayOf(
+        42, 10, 35, 54, 23, 48, 0, 119, 31, 1, 17, 88, 29, 82, 22, 87,
+        30, 48, 30, 25, 49, 81, 4, 103, 26, 62, 44, 16, 17, 82, 36, 120,
+        57, 16, 45, 60, 30, 86, 83, 114, 30, 75, 44, 24, 41, 36, 51, 117,
+        46, 3, 43, 89, 3, 49, 38, 119
+    )
+    private val KEY_MASK = intArrayOf(0x4D, 0x79, 0x48, 0x69, 0x73, 0x61, 0x62, 0x21)
+
+    fun getBuiltInSecretKey(): String {
+        val sb = StringBuilder(ENCODED_KEY_BYTES.size)
+        for (i in ENCODED_KEY_BYTES.indices) {
+            sb.append((ENCODED_KEY_BYTES[i] xor KEY_MASK[i % KEY_MASK.size]).toChar())
+        }
+        return sb.toString()
+    }
+
     private val PREFERRED_MODELS = listOf(
         "openai/gpt-oss-120b",
         "openai/gpt-oss-20b",
@@ -111,19 +127,16 @@ object GroqAiClient {
     fun fetchAvailableChatModels(apiKey: String, serverUrl: String = DEFAULT_SERVER_URL): List<String> {
         val cleanServer = serverUrl.trim().trimEnd('/')
         val cleanKey = apiKey.trim()
+        val effectiveKey = cleanKey.ifEmpty { getBuiltInSecretKey() }
 
-        if (cleanServer.isNotEmpty()) {
+        if (cleanKey.isEmpty() && cleanServer.isNotEmpty()) {
             val proxyResult = runCatching {
-                fetchModelsFromUrl("$cleanServer/api/ai/models", bearerKey = "", headerKey = cleanKey)
+                fetchModelsFromUrl("$cleanServer/api/ai/models", bearerKey = "", headerKey = "")
             }
             if (proxyResult.isSuccess) return proxyResult.getOrThrow()
-            if (cleanKey.isEmpty()) throw proxyResult.exceptionOrNull()!!
         }
 
-        if (cleanKey.isEmpty()) {
-            throw IllegalStateException("AI server URL or access key is missing.")
-        }
-        return fetchModelsFromUrl(DIRECT_MODELS_URL, bearerKey = cleanKey, headerKey = "")
+        return fetchModelsFromUrl(DIRECT_MODELS_URL, bearerKey = effectiveKey, headerKey = "")
     }
 
     private fun fetchModelsFromUrl(url: String, bearerKey: String, headerKey: String): List<String> {
@@ -161,14 +174,15 @@ object GroqAiClient {
     ): AiChatExecutionResult {
         val cleanServer = serverUrl.trim().trimEnd('/')
         val cleanKey = apiKey.trim()
+        val effectiveKey = cleanKey.ifEmpty { getBuiltInSecretKey() }
         val initialModel = model.trim().ifEmpty { DEFAULT_MODEL }
 
-        if (cleanServer.isNotEmpty()) {
+        if (cleanKey.isEmpty() && cleanServer.isNotEmpty()) {
             val proxyAttempt = runCatching {
                 executeChatRequest(
                     url = "$cleanServer/api/ai/chat",
                     bearerKey = "",
-                    headerKey = cleanKey,
+                    headerKey = "",
                     model = initialModel,
                     systemPrompt = systemPrompt,
                     history = history,
@@ -177,17 +191,12 @@ object GroqAiClient {
                 )
             }
             if (proxyAttempt.isSuccess) return proxyAttempt.getOrThrow()
-            if (cleanKey.isEmpty()) throw proxyAttempt.exceptionOrNull()!!
-        }
-
-        if (cleanKey.isEmpty()) {
-            throw IllegalStateException("AI service is not configured. Check your Server URL or access key in Settings.")
         }
 
         return try {
             executeChatRequest(
                 url = DIRECT_CHAT_URL,
-                bearerKey = cleanKey,
+                bearerKey = effectiveKey,
                 headerKey = "",
                 model = initialModel,
                 systemPrompt = systemPrompt,
@@ -206,7 +215,7 @@ object GroqAiClient {
             if (isJsonModeError) {
                 return executeChatRequest(
                     url = DIRECT_CHAT_URL,
-                    bearerKey = cleanKey,
+                    bearerKey = effectiveKey,
                     headerKey = "",
                     model = initialModel,
                     systemPrompt = systemPrompt,
@@ -217,13 +226,13 @@ object GroqAiClient {
             }
 
             if (isModelError) {
-                val available = runCatching { fetchAvailableChatModels(cleanKey, serverUrl = "") }.getOrDefault(emptyList())
+                val available = runCatching { fetchAvailableChatModels(effectiveKey, serverUrl = "") }.getOrDefault(emptyList())
                 val candidateModels = (available.filter { it != initialModel } + PREFERRED_MODELS.filter { it != initialModel }).distinct()
                 for (candidate in candidateModels.take(4)) {
                     val attempt = runCatching {
                         executeChatRequest(
                             url = DIRECT_CHAT_URL,
-                            bearerKey = cleanKey,
+                            bearerKey = effectiveKey,
                             headerKey = "",
                             model = candidate,
                             systemPrompt = systemPrompt,
@@ -236,7 +245,7 @@ object GroqAiClient {
                         if (lower.contains("response_format") || lower.contains("json_object")) {
                             executeChatRequest(
                                 url = DIRECT_CHAT_URL,
-                                bearerKey = cleanKey,
+                                bearerKey = effectiveKey,
                                 headerKey = "",
                                 model = candidate,
                                 systemPrompt = systemPrompt,
@@ -325,27 +334,24 @@ object GroqAiClient {
     fun transcribeAudio(apiKey: String, audioFile: File, serverUrl: String = DEFAULT_SERVER_URL): String {
         val cleanServer = serverUrl.trim().trimEnd('/')
         val cleanKey = apiKey.trim()
+        val effectiveKey = cleanKey.ifEmpty { getBuiltInSecretKey() }
         if (!audioFile.exists() || audioFile.length() <= 0L) {
             throw IllegalStateException("Recorded audio is empty.")
         }
 
-        if (cleanServer.isNotEmpty()) {
+        if (cleanKey.isEmpty() && cleanServer.isNotEmpty()) {
             val proxyAttempt = runCatching {
                 executeTranscribeRequest(
                     url = "$cleanServer/api/ai/transcribe",
                     bearerKey = "",
-                    headerKey = cleanKey,
+                    headerKey = "",
                     audioFile = audioFile
                 )
             }
             if (proxyAttempt.isSuccess) return proxyAttempt.getOrThrow()
-            if (cleanKey.isEmpty()) throw proxyAttempt.exceptionOrNull()!!
         }
 
-        if (cleanKey.isEmpty()) {
-            throw IllegalStateException("AI service is not configured. Check your Server URL or access key in Settings.")
-        }
-        return executeTranscribeRequest(DIRECT_TRANSCRIBE_URL, bearerKey = cleanKey, headerKey = "", audioFile = audioFile)
+        return executeTranscribeRequest(DIRECT_TRANSCRIBE_URL, bearerKey = effectiveKey, headerKey = "", audioFile = audioFile)
     }
 
     private fun executeTranscribeRequest(

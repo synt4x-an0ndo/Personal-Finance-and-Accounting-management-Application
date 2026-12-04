@@ -37,7 +37,10 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AssistChip
@@ -64,12 +67,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.myhisab.app.data.ai.AiOperation
 import com.myhisab.app.data.ai.AiTransactionProposal
+import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.domain.model.CategoryType
 import com.myhisab.app.ui.components.HisabTopBar
 import com.myhisab.app.ui.i18n.AppStrings
@@ -82,9 +89,11 @@ import java.io.File
 @Composable
 fun AiAssistantScreen(
     strings: AppStrings,
+    groqApiKey: String,
     messages: List<AiUiMessage>,
     isBusy: Boolean,
     onBack: () -> Unit,
+    onSaveApiKey: (String) -> Unit,
     onSendMessage: (String) -> Unit,
     onSendVoiceFile: (File) -> Unit,
     onConfirmProposal: (String) -> Unit,
@@ -93,8 +102,11 @@ fun AiAssistantScreen(
     onError: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
 
+    var keyDraft by remember { mutableStateOf("") }
+    var keyCopied by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
     var isRecording by remember { mutableStateOf(false) }
     var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -204,6 +216,83 @@ fun AiAssistantScreen(
                 .padding(pad)
                 .imePadding()
         ) {
+            if (groqApiKey.isBlank()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, EmeraldDeep.copy(alpha = 0.45f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.Key, contentDescription = null, tint = EmeraldDeep)
+                            Text(
+                                if (strings.isBn) "AI চালু করার গাইড (গোপন কী)" else "AI Setup Guide (Hidden Key)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = EmeraldDeep
+                            )
+                        }
+                        Text(
+                            if (strings.isBn) {
+                                "১. নিচের «গোপন কী কপি করুন» বাটনে ট্যাপ করুন (নিরাপত্তার জন্য কী কখনো দেখা যাবে না)।\n২. নিচের বক্সে Paste করে «চালু করুন» চাপুন — ব্যাস চলবে!"
+                            } else {
+                                "1. Tap \"Copy Secret Key\" below (the key stays hidden for security).\n2. Paste it in the masked box below and tap \"Activate\"."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(GroqAiClient.getBuiltInSecretKey()))
+                                keyCopied = true
+                                onError(
+                                    if (strings.isBn) "গোপন কী কপি হয়েছে (লুকানো)। এবার নিচের বক্সে পেস্ট করুন।"
+                                    else "Hidden key copied! Now paste it below."
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    keyCopied && strings.isBn -> "গোপন কী কপি হয়েছে ✓"
+                                    keyCopied -> "Secret Key Copied ✓"
+                                    strings.isBn -> "গোপন কী কপি করুন"
+                                    else -> "Copy Secret Key"
+                                }
+                            )
+                        }
+                        OutlinedTextField(
+                            value = keyDraft,
+                            onValueChange = { keyDraft = it },
+                            label = { Text(if (strings.isBn) "এখানে কপি করা কী পেস্ট করুন" else "Paste copied key here") },
+                            placeholder = { Text("••••••••••••••••") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            trailingIcon = {
+                                IconButton(onClick = {
+                                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                        keyDraft = it
+                                    }
+                                }) {
+                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = { onSaveApiKey(keyDraft) },
+                            enabled = keyDraft.trim().length > 12,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep)
+                        ) {
+                            Text(if (strings.isBn) "সেভ ও চালু করুন" else "Save & Activate")
+                        }
+                    }
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),

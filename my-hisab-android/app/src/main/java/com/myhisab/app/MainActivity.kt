@@ -270,9 +270,11 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                     composable("ai") {
                         AiAssistantScreen(
                             strings = strings,
+                            groqApiKey = prefsState.groqApiKey,
                             messages = aiMessages,
                             isBusy = aiBusy,
                             onBack = { navController.popBackStack() },
+                            onSaveApiKey = vm::setGroqApiKey,
                             onSendMessage = vm::sendAiMessage,
                             onSendVoiceFile = vm::transcribeAndSendVoice,
                             onConfirmProposal = vm::confirmAiProposal,

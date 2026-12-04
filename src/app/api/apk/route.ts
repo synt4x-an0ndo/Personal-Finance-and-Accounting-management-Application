@@ -4,7 +4,7 @@ import path from "node:path";
 export const runtime = "nodejs";
 
 export async function GET() {
-  const fileName = "my-hisab-v1.5.5-release.apk";
+  const fileName = "my-hisab-v1.5.6-release.apk";
   const apkPath = path.join(process.cwd(), "public", "downloads", fileName);
 
   try {

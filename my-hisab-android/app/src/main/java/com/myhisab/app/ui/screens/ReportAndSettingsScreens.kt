@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
@@ -67,13 +69,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.data.local.entity.AuditLogEntity
 import com.myhisab.app.data.local.entity.CategoryEntity
 import com.myhisab.app.data.preferences.UserPrefsState
@@ -450,10 +455,12 @@ fun SettingsScreen(
     onResetAllToZero: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var showPinDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var serverUrlDraft by remember(prefsState.aiServerUrl) { mutableStateOf(prefsState.aiServerUrl) }
     var groqKeyDraft by remember(prefsState.groqApiKey) { mutableStateOf(prefsState.groqApiKey) }
+    var keyCopied by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) },
@@ -560,12 +567,39 @@ fun SettingsScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(GroqAiClient.getBuiltInSecretKey()))
+                                keyCopied = true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    keyCopied && strings.isBn -> "গোপন কী কপি হয়েছে ✓ (এখন নিচে Paste করুন)"
+                                    keyCopied -> "Hidden Key Copied ✓ (Paste below)"
+                                    strings.isBn -> "গোপন কী কপি করুন"
+                                    else -> "Copy Hidden Access Key"
+                                }
+                            )
+                        }
                         OutlinedTextField(
                             value = groqKeyDraft,
                             onValueChange = { groqKeyDraft = it },
                             label = { Text(strings.aiApiKeyLabel) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
+                            trailingIcon = {
+                                IconButton(onClick = {
+                                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                        groqKeyDraft = it
+                                    }
+                                }) {
+                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste")
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -956,7 +990,7 @@ fun BuildInfoScreen(
                         )
                         BuildRow(if (strings.isBn) "অ্যাপের নাম" else "App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.5 (Build 12)")
+                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.6 (Build 13)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(if (strings.isBn) "প্যাকেজ আইডি" else "Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
