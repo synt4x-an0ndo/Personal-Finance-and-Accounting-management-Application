@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -55,6 +56,7 @@ import com.myhisab.app.data.local.entity.TransactionEntity
 import com.myhisab.app.domain.engine.MoneyAndDate
 import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.domain.model.TransactionType
+import com.myhisab.app.ui.i18n.AppStrings
 import com.myhisab.app.ui.theme.DebtAmber
 import com.myhisab.app.ui.theme.EmeraldDeep
 import com.myhisab.app.ui.theme.ExpenseRed
@@ -81,6 +83,7 @@ fun HisabTopBar(
             }
         },
         actions = { actions() },
+        windowInsets = WindowInsets(0, 0, 0, 0),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -133,9 +136,11 @@ fun TransactionRowCard(
     accounts: Map<Long, AccountEntity>,
     categories: Map<Long, CategoryEntity>,
     people: Map<Long, PersonEntity>,
+    strings: AppStrings? = null,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
+    val isBn = strings?.isBn == true
     val (badgeColor, icon) = when (tx.type) {
         TransactionType.INCOME, TransactionType.OPENING_BALANCE, TransactionType.OTHER_DEPOSIT, TransactionType.RECEIVABLE_COLLECTION ->
             EmeraldDeep to Icons.Default.ArrowDownward
@@ -154,7 +159,7 @@ fun TransactionRowCard(
         } else {
             tx.accountId?.let { accounts[it]?.name }?.let { add(it) }
         }
-        tx.categoryId?.let { categories[it]?.name }?.let { add(it) }
+        tx.categoryId?.let { categories[it] }?.let { add(if (isBn) it.nameBn else it.name) }
         tx.personId?.let { people[it]?.name }?.let { add(it) }
     }
 
@@ -198,7 +203,7 @@ fun TransactionRowCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = tx.type.name.replace("_", " "),
+                    text = strings?.txTypeLabel(tx.type) ?: tx.type.name.replace("_", " "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

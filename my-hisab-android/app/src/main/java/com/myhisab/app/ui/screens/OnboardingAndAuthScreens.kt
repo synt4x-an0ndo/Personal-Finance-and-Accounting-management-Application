@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -206,11 +208,12 @@ fun OnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
@@ -252,11 +255,19 @@ fun OnboardingScreen(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("03-12-2026 Opening Snapshot", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
-                Text("• Bank Opening Balance: ৳19,000.00 (৳10,000 + ৳9,000, not income)", style = MaterialTheme.typography.bodyMedium)
-                Text("• Existing Debts: Jasmine's Mother ৳7,500 + Yasin ৳1,000 = ৳8,500", style = MaterialTheme.typography.bodyMedium)
-                Text("• Pending Items: Expected Jasmine Loan ৳6,000, Planned Claude Pro ৳3,000, Planned Repayments, Dec Living Budget ৳10,000", style = MaterialTheme.typography.bodyMedium)
-                Text("• Zero fake/demo income or expenses.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                if (strings.isBn) {
+                    Text("০৩-১২-২০২৬ ওপেনিং হিসাবের সারসংক্ষেপ", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                    Text("• ব্যাংক ওপেনিং ব্যালেন্স: ৳১৯,০০০.০০ (আয় হিসেবে নয়)", style = MaterialTheme.typography.bodyMedium)
+                    Text("• পূর্বের দেনা: জেসমিনের মা ৳৭,৫০০ + ইয়াসিন ৳১,০০০ = ৳৮,৫০০", style = MaterialTheme.typography.bodyMedium)
+                    Text("• পেন্ডিং আইটেম: জেসমিনের সম্ভাব্য ঋণ ৳৬,০০০, Claude Pro ৳৩,০০০, পরিশোধ ও ডিসেম্বর বাজেট ৳১০,০০০", style = MaterialTheme.typography.bodyMedium)
+                    Text("• কোনো ভুয়া বা ডেমো আয়-খরচ নেই।", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                } else {
+                    Text("03-12-2026 Opening Snapshot", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                    Text("• Bank Opening Balance: ৳19,000.00 (৳10,000 + ৳9,000, not income)", style = MaterialTheme.typography.bodyMedium)
+                    Text("• Existing Debts: Jasmine's Mother ৳7,500 + Yasin ৳1,000 = ৳8,500", style = MaterialTheme.typography.bodyMedium)
+                    Text("• Pending Items: Expected Jasmine Loan ৳6,000, Planned Claude Pro ৳3,000, Planned Repayments, Dec Living Budget ৳10,000", style = MaterialTheme.typography.bodyMedium)
+                    Text("• Zero fake/demo income or expenses.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -321,6 +332,8 @@ fun AppLockScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -357,7 +370,7 @@ fun AppLockScreen(
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                Text("Unlock")
+                Text(strings.unlockBtn)
             }
         }
         if (errorMsg != null) {

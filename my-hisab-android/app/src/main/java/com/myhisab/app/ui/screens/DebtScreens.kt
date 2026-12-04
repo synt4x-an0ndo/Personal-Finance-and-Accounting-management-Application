@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,18 +91,21 @@ fun DebtsScreen(
                     Text(strings.lendMoney)
                 }
                 OutlinedButton(onClick = { onActionForm(TransactionType.DEBT_REPAYMENT, "") }, modifier = Modifier.weight(1f)) {
-                    Text("Repay")
+                    Text(if (strings.isBn) "পরিশোধ" else "Repay")
                 }
             }
         }
 
         if (snap.debts.isEmpty()) {
             item {
-                Text("No borrowings, opening debts, or receivables recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (strings.isBn) "এখনো কোনো ধার, ওপেনিং দেনা বা পাওনা নেই।" else "No borrowings, opening debts, or receivables recorded yet.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             items(snap.debts, key = { it.person.id }) { d ->
-                DebtPositionCard(d = d, onClick = { onPersonClick(d.person.id) })
+                DebtPositionCard(d = d, isBn = strings.isBn, onClick = { onPersonClick(d.person.id) })
             }
         }
 
@@ -111,7 +115,7 @@ fun DebtsScreen(
         if (debtPlanned.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(4.dp))
-                Text("Planned Borrowings & Repayments", style = MaterialTheme.typography.titleMedium)
+                Text(if (strings.isBn) "পরিকল্পিত ধার ও পরিশোধ" else "Planned Borrowings & Repayments", style = MaterialTheme.typography.titleMedium)
             }
             items(debtPlanned, key = { it.id }) { item ->
                 Card(
@@ -149,17 +153,17 @@ fun DebtsScreen(
         var chosenAcc by remember(item) { mutableStateOf(accountList.firstOrNull { it.isDefault } ?: accountList.firstOrNull()) }
         AlertDialog(
             onDismissRequest = { pendingPlanned = null },
-            title = { Text(item.title) },
+            title = { Text(if (language == AppLanguage.BN) item.titleBn else item.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Amount: ${MoneyAndDate.formatPoisha(item.amountPoisha)}")
+                    Text((if (strings.isBn) "পরিমাণ: " else "Amount: ") + MoneyAndDate.formatPoisha(item.amountPoisha))
                     accountList.forEach { acc ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable { chosenAcc = acc }.padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(acc.name, fontWeight = if (chosenAcc?.id == acc.id) FontWeight.Bold else FontWeight.Normal)
-                            if (chosenAcc?.id == acc.id) Text("Selected", color = EmeraldDeep)
+                            if (chosenAcc?.id == acc.id) Text(if (strings.isBn) "নির্বাচিত" else "Selected", color = EmeraldDeep)
                         }
                     }
                 }
@@ -176,7 +180,7 @@ fun DebtsScreen(
 }
 
 @Composable
-private fun DebtPositionCard(d: DebtPosition, onClick: () -> Unit) {
+private fun DebtPositionCard(d: DebtPosition, isBn: Boolean, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -192,10 +196,10 @@ private fun DebtPositionCard(d: DebtPosition, onClick: () -> Unit) {
             }
             if (d.totalDebtOriginalPoisha > 0L) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Borrowed / Debt: ${MoneyAndDate.formatPoisha(d.totalDebtOriginalPoisha)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Repaid: ${MoneyAndDate.formatPoisha(d.debtRepaidPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                    Text((if (isBn) "ধার: " else "Borrowed / Debt: ") + MoneyAndDate.formatPoisha(d.totalDebtOriginalPoisha), style = MaterialTheme.typography.bodyMedium)
+                    Text((if (isBn) "পরিশোধ: " else "Repaid: ") + MoneyAndDate.formatPoisha(d.debtRepaidPoisha), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Owe: ${MoneyAndDate.formatPoisha(d.remainingDebtPoisha)}",
+                        (if (isBn) "বাকি দেনা: " else "Owe: ") + MoneyAndDate.formatPoisha(d.remainingDebtPoisha),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (d.remainingDebtPoisha > 0L) ExpenseRed else EmeraldDeep
@@ -204,10 +208,10 @@ private fun DebtPositionCard(d: DebtPosition, onClick: () -> Unit) {
             }
             if (d.totalLentPoisha > 0L) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Lent: ${MoneyAndDate.formatPoisha(d.totalLentPoisha)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("Collected: ${MoneyAndDate.formatPoisha(d.receivableCollectedPoisha)}", style = MaterialTheme.typography.bodyMedium)
+                    Text((if (isBn) "ধার দেওয়া: " else "Lent: ") + MoneyAndDate.formatPoisha(d.totalLentPoisha), style = MaterialTheme.typography.bodyMedium)
+                    Text((if (isBn) "আদায়: " else "Collected: ") + MoneyAndDate.formatPoisha(d.receivableCollectedPoisha), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Receivable: ${MoneyAndDate.formatPoisha(d.remainingReceivablePoisha)}",
+                        (if (isBn) "পাওনা: " else "Receivable: ") + MoneyAndDate.formatPoisha(d.remainingReceivablePoisha),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = DebtAmber
@@ -215,7 +219,7 @@ private fun DebtPositionCard(d: DebtPosition, onClick: () -> Unit) {
                 }
             }
             if (d.fundNames.isNotEmpty()) {
-                Text("Loan Funds: ${d.fundNames.joinToString(", ")}", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
+                Text((if (isBn) "লোন ফান্ড: " else "Loan Funds: ") + d.fundNames.joinToString(", "), style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
             }
         }
     }
@@ -223,6 +227,7 @@ private fun DebtPositionCard(d: DebtPosition, onClick: () -> Unit) {
 
 @Composable
 fun DebtDetailsScreen(
+    strings: AppStrings,
     personId: Long,
     snapshot: DashboardSnapshot?,
     transactions: List<TransactionEntity>,
@@ -239,7 +244,10 @@ fun DebtDetailsScreen(
     val personMap = people.associateBy { it.id }
     val personTxs = transactions.filter { it.personId == personId }
 
-    Scaffold(topBar = { HisabTopBar(pos?.person?.name ?: "Debt Details", onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(pos?.person?.name ?: (if (strings.isBn) "দেনা-পাওনার বিবরণ" else "Debt Details"), onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -248,27 +256,27 @@ fun DebtDetailsScreen(
             if (pos != null) {
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricCard("Remaining Debt", pos.remainingDebtPoisha, Modifier.weight(1f), ExpenseRed)
-                        MetricCard("Remaining Receivable", pos.remainingReceivablePoisha, Modifier.weight(1f), EmeraldDeep)
+                        MetricCard(if (strings.isBn) "বকেয়া দেনা" else "Remaining Debt", pos.remainingDebtPoisha, Modifier.weight(1f), ExpenseRed)
+                        MetricCard(if (strings.isBn) "বকেয়া পাওনা" else "Remaining Receivable", pos.remainingReceivablePoisha, Modifier.weight(1f), EmeraldDeep)
                     }
                 }
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (pos.remainingDebtPoisha > 0L) {
                             Button(onClick = { onRepay(pos.person.name) }, modifier = Modifier.weight(1f)) {
-                                Text("Repay ${pos.person.name}")
+                                Text(if (strings.isBn) "${pos.person.name}-কে পরিশোধ" else "Repay ${pos.person.name}")
                             }
                         }
                         if (pos.remainingReceivablePoisha > 0L) {
                             OutlinedButton(onClick = { onCollect(pos.person.name) }, modifier = Modifier.weight(1f)) {
-                                Text("Collect from ${pos.person.name}")
+                                Text(if (strings.isBn) "${pos.person.name} থেকে আদায়" else "Collect from ${pos.person.name}")
                             }
                         }
                     }
                 }
             }
             items(personTxs, key = { it.id }) { tx ->
-                TransactionRowCard(tx = tx, accounts = accMap, categories = catMap, people = personMap)
+                TransactionRowCard(tx = tx, accounts = accMap, categories = catMap, people = personMap, strings = strings)
             }
         }
     }

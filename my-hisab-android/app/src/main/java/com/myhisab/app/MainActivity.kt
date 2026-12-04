@@ -297,6 +297,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                     ) { entry ->
                         val id = entry.arguments?.getLong("id") ?: 0L
                         AccountDetailsScreen(
+                            strings = strings,
                             accountId = id,
                             accounts = dashboard?.accounts ?: emptyList(),
                             transactions = transactions,
@@ -325,6 +326,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                     ) { entry ->
                         val id = entry.arguments?.getLong("id") ?: 0L
                         DebtDetailsScreen(
+                            strings = strings,
                             personId = id,
                             snapshot = dashboard,
                             transactions = transactions,

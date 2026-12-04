@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,18 +75,21 @@ fun AddTransactionHubScreen(
     onSelectType: (TransactionType) -> Unit
 ) {
     val options = listOf(
-        Triple(TransactionType.INCOME, strings.addIncome, "Freelancing, salary, business or tuition"),
-        Triple(TransactionType.EXPENSE, strings.addExpense, "Daily spending, bills, subscriptions (optional loan fund)"),
-        Triple(TransactionType.ACCOUNT_TRANSFER, strings.transferMoney, "Move funds between Cash, Bank, bKash, Nagad"),
-        Triple(TransactionType.BORROWED, strings.borrowMoney, "Receive borrowed money & auto-create a tracked Loan Fund"),
-        Triple(TransactionType.LENT, strings.lendMoney, "Lend money to someone & track receivable"),
-        Triple(TransactionType.DEBT_REPAYMENT, "Debt Repayment", "Pay back money you owe to a lender"),
-        Triple(TransactionType.RECEIVABLE_COLLECTION, "Collect Receivable", "Receive repayment for money you lent"),
-        Triple(TransactionType.SAVINGS_ALLOCATION, "Savings Allocation", "Transfer or earmark money into Savings"),
-        Triple(TransactionType.OTHER_DEPOSIT, "Other Deposit / Equity", "Non-income personal capital addition")
+        Triple(TransactionType.INCOME, strings.addIncome, strings.descIncome),
+        Triple(TransactionType.EXPENSE, strings.addExpense, strings.descExpense),
+        Triple(TransactionType.ACCOUNT_TRANSFER, strings.transferMoney, strings.descTransfer),
+        Triple(TransactionType.BORROWED, strings.borrowMoney, strings.descBorrow),
+        Triple(TransactionType.LENT, strings.lendMoney, strings.descLend),
+        Triple(TransactionType.DEBT_REPAYMENT, strings.repayDebt, strings.descRepayDebt),
+        Triple(TransactionType.RECEIVABLE_COLLECTION, strings.collectReceivable, strings.descCollectReceivable),
+        Triple(TransactionType.SAVINGS_ALLOCATION, strings.savingsAllocation, strings.descSavingsAllocation),
+        Triple(TransactionType.OTHER_DEPOSIT, strings.otherDeposit, strings.descOtherDeposit)
     )
 
-    Scaffold(topBar = { HisabTopBar("Record Entry", onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(strings.recordEntryTitle, onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -196,19 +200,22 @@ fun TransactionFormScreen(
     var addBorrowToAccount by remember(editingTransaction) { mutableStateOf(true) }
 
     val title = when (txType) {
-        TransactionType.INCOME -> if (editingTransaction != null) "Edit Income" else strings.addIncome
-        TransactionType.EXPENSE -> if (editingTransaction != null) "Edit Expense" else strings.addExpense
+        TransactionType.INCOME -> if (editingTransaction != null) (if (strings.isBn) "আয় সম্পাদনা" else "Edit Income") else strings.addIncome
+        TransactionType.EXPENSE -> if (editingTransaction != null) (if (strings.isBn) "খরচ সম্পাদনা" else "Edit Expense") else strings.addExpense
         TransactionType.ACCOUNT_TRANSFER -> strings.transferMoney
         TransactionType.BORROWED -> strings.borrowMoney
         TransactionType.LENT -> strings.lendMoney
-        TransactionType.DEBT_REPAYMENT -> "Debt Repayment"
-        TransactionType.RECEIVABLE_COLLECTION -> "Collect Receivable"
-        TransactionType.SAVINGS_ALLOCATION -> "Savings Allocation"
-        TransactionType.OTHER_DEPOSIT -> "Other Deposit"
-        else -> "Transaction"
+        TransactionType.DEBT_REPAYMENT -> strings.repayDebt
+        TransactionType.RECEIVABLE_COLLECTION -> strings.collectReceivable
+        TransactionType.SAVINGS_ALLOCATION -> strings.savingsAllocation
+        TransactionType.OTHER_DEPOSIT -> strings.otherDeposit
+        else -> if (strings.isBn) "লেনদেন" else "Transaction"
     }
 
-    Scaffold(topBar = { HisabTopBar(title, onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(title, onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -246,7 +253,11 @@ fun TransactionFormScreen(
             }
             if (evaluatedPoisha != null && hasMathOperators) {
                 Text(
-                    "Auto-calculated: ${MoneyAndDate.formatPoisha(evaluatedPoisha)} (tap = chip to lock result)",
+                    if (strings.isBn) {
+                        "স্বয়ংক্রিয় হিসাব: ${MoneyAndDate.formatPoisha(evaluatedPoisha)} (বসাতে = চিপে চাপুন)"
+                    } else {
+                        "Auto-calculated: ${MoneyAndDate.formatPoisha(evaluatedPoisha)} (tap = chip to lock result)"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = EmeraldDeep
                 )
@@ -291,24 +302,28 @@ fun TransactionFormScreen(
             )
             if (autoMatchedCatName != null) {
                 Text(
-                    "Auto-matched category: $autoMatchedCatName",
+                    if (strings.isBn) "স্বয়ংক্রিয় ক্যাটাগরি: $autoMatchedCatName" else "Auto-matched category: $autoMatchedCatName",
                     style = MaterialTheme.typography.labelSmall,
                     color = EmeraldDeep
                 )
             }
 
             if (txType == TransactionType.BORROWED && editingTransaction == null) {
-                Text("Where should this borrowed money go?", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
+                Text(
+                    if (strings.isBn) "ধার নেওয়া টাকা কোথায় যোগ হবে?" else "Where should this borrowed money go?",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = EmeraldDeep
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = addBorrowToAccount,
                         onClick = { addBorrowToAccount = true },
-                        label = { Text("Add to Account (Cash/Bank)") }
+                        label = { Text(if (strings.isBn) "অ্যাকাউন্টে যোগ করুন (ক্যাশ/ব্যাংক)" else "Add to Account (Cash/Bank)") }
                     )
                     FilterChip(
                         selected = !addBorrowToAccount,
                         onClick = { addBorrowToAccount = false },
-                        label = { Text("Debt Only (Don't add to Bank/Cash)") }
+                        label = { Text(if (strings.isBn) "শুধু দেনা রাখুন (ব্যাংক/ক্যাশে নয়)" else "Debt Only (Don't add to Bank/Cash)") }
                     )
                 }
             }
@@ -367,7 +382,7 @@ fun TransactionFormScreen(
                 OutlinedTextField(
                     value = incomeSource,
                     onValueChange = { incomeSource = it },
-                    label = { Text("Income Source / Client (Optional)") },
+                    label = { Text(if (strings.isBn) "আয়ের উৎস / ক্লায়েন্ট (ঐচ্ছিক)" else "Income Source / Client (Optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -394,13 +409,13 @@ fun TransactionFormScreen(
                         FilterChip(
                             selected = evaluatedPoisha == matchedDebt.remainingDebtPoisha,
                             onClick = { amount = MoneyAndDate.poishaToInputString(matchedDebt.remainingDebtPoisha) },
-                            label = { Text("Full Debt: ${MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha)}") }
+                            label = { Text((if (strings.isBn) "সম্পূর্ণ দেনা: " else "Full Debt: ") + MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha)) }
                         )
                         if (matchedDebt.remainingDebtPoisha >= 200L) {
                             FilterChip(
                                 selected = false,
                                 onClick = { amount = MoneyAndDate.poishaToInputString(matchedDebt.remainingDebtPoisha / 2L) },
-                                label = { Text("Half: ${MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha / 2L)}") }
+                                label = { Text((if (strings.isBn) "অর্ধেক: " else "Half: ") + MoneyAndDate.formatPoisha(matchedDebt.remainingDebtPoisha / 2L)) }
                             )
                         }
                     }
@@ -409,7 +424,7 @@ fun TransactionFormScreen(
                     FilterChip(
                         selected = evaluatedPoisha == matchedDebt.remainingReceivablePoisha,
                         onClick = { amount = MoneyAndDate.poishaToInputString(matchedDebt.remainingReceivablePoisha) },
-                        label = { Text("Full Receivable: ${MoneyAndDate.formatPoisha(matchedDebt.remainingReceivablePoisha)}") }
+                        label = { Text((if (strings.isBn) "সম্পূর্ণ পাওনা: " else "Full Receivable: ") + MoneyAndDate.formatPoisha(matchedDebt.remainingReceivablePoisha)) }
                     )
                 }
             }
@@ -419,7 +434,7 @@ fun TransactionFormScreen(
                     value = fundName,
                     onValueChange = { fundName = it },
                     label = { Text(strings.fundName) },
-                    placeholder = { Text("e.g. Jasmine Loan Fund") },
+                    placeholder = { Text(if (strings.isBn) "যেমন: জেসমিন লোন ফান্ড" else "e.g. Jasmine Loan Fund") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -428,9 +443,11 @@ fun TransactionFormScreen(
             if ((txType == TransactionType.EXPENSE || txType == TransactionType.DEBT_REPAYMENT) && funds.isNotEmpty()) {
                 var fExpanded by remember { mutableStateOf(false) }
                 val chosenFund = funds.firstOrNull { it.fund.id == selectedFundId }
+                val noFundLabel = if (strings.isBn) "সাধারণ অ্যাকাউন্ট ব্যালেন্স (ফান্ড ছাড়া)" else "General Account Balance (No Fund)"
+                val leftWord = if (strings.isBn) "বাকি" else "left"
                 ExposedDropdownMenuBox(expanded = fExpanded, onExpandedChange = { fExpanded = !fExpanded }) {
                     OutlinedTextField(
-                        value = chosenFund?.let { "${it.fund.name} (${MoneyAndDate.formatPoisha(it.remainingPoisha)} left)" } ?: "General Account Balance (No Fund)",
+                        value = chosenFund?.let { "${it.fund.name} (${MoneyAndDate.formatPoisha(it.remainingPoisha)} $leftWord)" } ?: noFundLabel,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(strings.optionalFund) },
@@ -439,12 +456,12 @@ fun TransactionFormScreen(
                     )
                     ExposedDropdownMenu(expanded = fExpanded, onDismissRequest = { fExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("General Account Balance (No Fund)") },
+                            text = { Text(noFundLabel) },
                             onClick = { selectedFundId = null; fundName = ""; fExpanded = false }
                         )
                         funds.filter { it.remainingPoisha > 0L }.forEach { f ->
                             DropdownMenuItem(
-                                text = { Text("${f.fund.name} (${MoneyAndDate.formatPoisha(f.remainingPoisha)} left)") },
+                                text = { Text("${f.fund.name} (${MoneyAndDate.formatPoisha(f.remainingPoisha)} $leftWord)") },
                                 onClick = { selectedFundId = f.fund.id; fundName = f.fund.name; fExpanded = false }
                             )
                         }
@@ -462,7 +479,7 @@ fun TransactionFormScreen(
             OutlinedTextField(
                 value = attachmentUri,
                 onValueChange = { attachmentUri = it },
-                label = { Text("Receipt Reference / Note (Optional)") },
+                label = { Text(if (strings.isBn) "রসিদ রেফারেন্স / নোট (ঐচ্ছিক)" else "Receipt Reference / Note (Optional)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -473,7 +490,12 @@ fun TransactionFormScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Live Auto-Hisab Preview", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (strings.isBn) "লাইভ হিসাব প্রিভিউ" else "Live Auto-Hisab Preview",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldDeep,
+                            fontWeight = FontWeight.Bold
+                        )
                         when (txType) {
                             TransactionType.ACCOUNT_TRANSFER, TransactionType.SAVINGS_ALLOCATION -> {
                                 val fromAcc = accounts.firstOrNull { it.account.id == fromAccountId }
@@ -497,7 +519,10 @@ fun TransactionFormScreen(
                                 if (acc != null && !effectiveBorrowDebtOnly) {
                                     Text("${acc.account.name}: ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha)} -> ${MoneyAndDate.formatPoisha(acc.currentBalancePoisha + delta)}", style = MaterialTheme.typography.bodyMedium)
                                 } else if (effectiveBorrowDebtOnly) {
-                                    Text("Bank & Cash balances stay unchanged", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (strings.isBn) "ব্যাংক ও ক্যাশ ব্যালেন্স অপরিবর্তিত থাকবে" else "Bank & Cash balances stay unchanged",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                 }
                                 val chosenFund = funds.firstOrNull { it.fund.id == selectedFundId }
                                 if (chosenFund != null) {
@@ -652,14 +677,14 @@ fun TransactionsScreen(
         )
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = selectedType == null, onClick = { selectedType = null }, label = { Text("All") })
+            FilterChip(selected = selectedType == null, onClick = { selectedType = null }, label = { Text(strings.filterAll) })
             listOf(
-                TransactionType.INCOME to "Income",
-                TransactionType.EXPENSE to "Expense",
-                TransactionType.BORROWED to "Borrowed",
-                TransactionType.LENT to "Lent",
-                TransactionType.DEBT_REPAYMENT to "Repaid",
-                TransactionType.ACCOUNT_TRANSFER to "Transfer"
+                TransactionType.INCOME to strings.filterIncome,
+                TransactionType.EXPENSE to strings.filterExpense,
+                TransactionType.BORROWED to strings.filterBorrowed,
+                TransactionType.LENT to strings.filterLent,
+                TransactionType.DEBT_REPAYMENT to strings.filterRepaid,
+                TransactionType.ACCOUNT_TRANSFER to strings.filterTransfer
             ).forEach { (type, label) ->
                 FilterChip(selected = selectedType == type, onClick = { selectedType = type }, label = { Text(label) })
             }
@@ -679,6 +704,7 @@ fun TransactionsScreen(
                         accounts = accMap,
                         categories = catMap,
                         people = personMap,
+                        strings = strings,
                         onEdit = { onEditTransaction(tx) },
                         onDelete = { deleteCandidate = tx }
                     )

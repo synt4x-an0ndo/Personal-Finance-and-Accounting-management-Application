@@ -101,11 +101,16 @@ fun MonthlyIncomeExpenseChartCard(
 fun SimpleBarChartCard(
     title: String,
     slices: List<ChartSlice>,
-    barColor: Color = EmeraldPrimary
+    barColor: Color = EmeraldPrimary,
+    isBn: Boolean = false
 ) {
     ChartCardShell(title = title) {
         if (slices.isEmpty() || slices.all { it.valuePoisha == 0L }) {
-            Text("No data for this chart yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (isBn) "এই চার্টের জন্য এখনো কোনো ডাটা নেই।" else "No data for this chart yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         } else {
             val maxVal = slices.maxOf { it.valuePoisha }.coerceAtLeast(100L)
             Canvas(
@@ -139,11 +144,16 @@ fun SimpleBarChartCard(
 @Composable
 fun DonutBreakdownChartCard(
     title: String,
-    slices: List<ChartSlice>
+    slices: List<ChartSlice>,
+    isBn: Boolean = false
 ) {
     ChartCardShell(title = title) {
         if (slices.isEmpty() || slices.sumOf { it.valuePoisha } <= 0L) {
-            Text("No breakdown data available yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (isBn) "বিভাগ অনুযায়ী এখনো কোনো ডাটা নেই।" else "No breakdown data available yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         } else {
             val total = slices.sumOf { it.valuePoisha }.toFloat()
             Row(

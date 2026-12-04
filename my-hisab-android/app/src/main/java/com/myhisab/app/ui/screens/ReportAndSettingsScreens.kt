@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -202,13 +203,13 @@ fun ReportsScreen(
                             DatePickerDialog(context, { _, y, m, d -> customFrom = LocalDate.of(y, m + 1, d) }, customFrom.year, customFrom.monthValue - 1, customFrom.dayOfMonth).show()
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("From: ${MoneyAndDate.formatDateDdMmYyyy(customFrom)}") }
+                    ) { Text((if (strings.isBn) "শুরু: " else "From: ") + MoneyAndDate.formatDateDdMmYyyy(customFrom)) }
                     OutlinedButton(
                         onClick = {
                             DatePickerDialog(context, { _, y, m, d -> customTo = LocalDate.of(y, m + 1, d) }, customTo.year, customTo.monthValue - 1, customTo.dayOfMonth).show()
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("To: ${MoneyAndDate.formatDateDdMmYyyy(customTo)}") }
+                    ) { Text((if (strings.isBn) "শেষ: " else "To: ") + MoneyAndDate.formatDateDdMmYyyy(customTo)) }
                 }
             }
         }
@@ -263,20 +264,20 @@ fun ReportsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricCard("Opening Balance", rep.openingBalancePoisha, Modifier.weight(1f))
-                        MetricCard("Closing Balance", rep.closingBalancePoisha, Modifier.weight(1f), EmeraldDeep)
+                        MetricCard(if (strings.isBn) "শুরুর ব্যালেন্স" else "Opening Balance", rep.openingBalancePoisha, Modifier.weight(1f))
+                        MetricCard(if (strings.isBn) "শেষের ব্যালেন্স" else "Closing Balance", rep.closingBalancePoisha, Modifier.weight(1f), EmeraldDeep)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricCard(strings.totalIncome, rep.totalIncomePoisha, Modifier.weight(1f), EmeraldDeep)
                         MetricCard(strings.totalExpenses, rep.totalExpensesPoisha, Modifier.weight(1f), ExpenseRed)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricCard("New Borrowings", rep.newBorrowingsPoisha, Modifier.weight(1f), DebtAmber)
-                        MetricCard("Debt Repayments", rep.debtRepaymentsPoisha, Modifier.weight(1f))
+                        MetricCard(if (strings.isBn) "নতুন ধার গ্রহণ" else "New Borrowings", rep.newBorrowingsPoisha, Modifier.weight(1f), DebtAmber)
+                        MetricCard(if (strings.isBn) "দেনা পরিশোধ" else "Debt Repayments", rep.debtRepaymentsPoisha, Modifier.weight(1f))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricCard("Money Lent", rep.moneyLentPoisha, Modifier.weight(1f))
-                        MetricCard("Collected Back", rep.moneyReceivedBackPoisha, Modifier.weight(1f), EmeraldDeep)
+                        MetricCard(if (strings.isBn) "ধার প্রদান" else "Money Lent", rep.moneyLentPoisha, Modifier.weight(1f))
+                        MetricCard(if (strings.isBn) "পাওনা আদায়" else "Collected Back", rep.moneyReceivedBackPoisha, Modifier.weight(1f), EmeraldDeep)
                     }
                 }
             }
@@ -286,7 +287,7 @@ fun ReportsScreen(
         if (snapshot != null) {
             item {
                 MonthlyIncomeExpenseChartCard(
-                    title = "Monthly Income vs Expense",
+                    title = if (strings.isBn) "মাসিক আয় বনাম খরচ" else "Monthly Income vs Expense",
                     points = snapshot.monthlyChart,
                     incomeLabel = strings.totalIncome,
                     expenseLabel = strings.totalExpenses
@@ -294,28 +295,32 @@ fun ReportsScreen(
             }
             item {
                 SimpleBarChartCard(
-                    title = "Daily Spending (Last 7 Days)",
+                    title = if (strings.isBn) "দৈনিক খরচ (গত ৭ দিন)" else "Daily Spending (Last 7 Days)",
                     slices = snapshot.dailySpendingChart,
-                    barColor = ExpenseRed
+                    barColor = ExpenseRed,
+                    isBn = strings.isBn
                 )
             }
             item {
                 DonutBreakdownChartCard(
-                    title = "Expense Category Breakdown",
-                    slices = snapshot.expenseByCategoryChart
+                    title = if (strings.isBn) "খরচের ক্যাটাগরি বিভাজন" else "Expense Category Breakdown",
+                    slices = snapshot.expenseByCategoryChart,
+                    isBn = strings.isBn
                 )
             }
             item {
                 DonutBreakdownChartCard(
-                    title = "Account Balance Distribution",
-                    slices = snapshot.accountDistributionChart
+                    title = if (strings.isBn) "অ্যাকাউন্ট ব্যালেন্স বিভাজন" else "Account Balance Distribution",
+                    slices = snapshot.accountDistributionChart,
+                    isBn = strings.isBn
                 )
             }
             item {
                 SimpleBarChartCard(
-                    title = "Debt Overview (Remaining by Person)",
+                    title = if (strings.isBn) "দেনা-পাওনা সারসংক্ষেপ (ব্যক্তি অনুযায়ী)" else "Debt Overview (Remaining by Person)",
                     slices = snapshot.debtOverviewChart,
-                    barColor = EmeraldPrimary
+                    barColor = EmeraldPrimary,
+                    isBn = strings.isBn
                 )
             }
         }
@@ -342,7 +347,8 @@ fun CategoriesScreen(
             HisabTopBar(strings.categoriesTitle, onBack = onBack) {
                 IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, contentDescription = "Add category") }
             }
-        }
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
@@ -351,8 +357,8 @@ fun CategoriesScreen(
         ) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = selectedType == CategoryType.EXPENSE, onClick = { selectedType = CategoryType.EXPENSE }, label = { Text("Expense") })
-                    FilterChip(selected = selectedType == CategoryType.INCOME, onClick = { selectedType = CategoryType.INCOME }, label = { Text("Income") })
+                    FilterChip(selected = selectedType == CategoryType.EXPENSE, onClick = { selectedType = CategoryType.EXPENSE }, label = { Text(strings.filterExpense) })
+                    FilterChip(selected = selectedType == CategoryType.INCOME, onClick = { selectedType = CategoryType.INCOME }, label = { Text(strings.filterIncome) })
                 }
             }
             items(categories.filter { it.type == selectedType }, key = { it.id }) { cat ->
@@ -367,8 +373,10 @@ fun CategoriesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(cat.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${cat.nameBn} • ${if (cat.isDefault) "Default" else "Custom"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (strings.isBn) cat.nameBn else cat.name, style = MaterialTheme.typography.titleMedium)
+                            val typeTag = if (cat.isDefault) (if (strings.isBn) "ডিফল্ট" else "Default") else (if (strings.isBn) "কাস্টম" else "Custom")
+                            val secondaryName = if (strings.isBn) cat.name else cat.nameBn
+                            Text("$secondaryName • $typeTag", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (!cat.isDefault) {
                             Row {
@@ -388,11 +396,16 @@ fun CategoriesScreen(
         var nameBn by remember(editing) { mutableStateOf(editing?.nameBn ?: "") }
         AlertDialog(
             onDismissRequest = { showAdd = false; editTarget = null },
-            title = { Text(if (editing == null) "Add Category" else "Edit Category") },
+            title = {
+                Text(
+                    if (editing == null) (if (strings.isBn) "নতুন ক্যাটাগরি" else "Add Category")
+                    else (if (strings.isBn) "ক্যাটাগরি সম্পাদনা" else "Edit Category")
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (English)") }, singleLine = true)
-                    OutlinedTextField(value = nameBn, onValueChange = { nameBn = it }, label = { Text("Name (বাংলা)") }, singleLine = true)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(if (strings.isBn) "নাম (English)" else "Name (English)") }, singleLine = true)
+                    OutlinedTextField(value = nameBn, onValueChange = { nameBn = it }, label = { Text(if (strings.isBn) "নাম (বাংলা)" else "Name (বাংলা)") }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -429,7 +442,10 @@ fun SettingsScreen(
     var showPinDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    Scaffold(topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -445,9 +461,9 @@ fun SettingsScreen(
             item {
                 Text(strings.themeLabel, style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = prefsState.themeMode == ThemeMode.LIGHT, onClick = { onThemeChange(ThemeMode.LIGHT) }, label = { Text("Light") })
-                    FilterChip(selected = prefsState.themeMode == ThemeMode.DARK, onClick = { onThemeChange(ThemeMode.DARK) }, label = { Text("Dark") })
-                    FilterChip(selected = prefsState.themeMode == ThemeMode.SYSTEM, onClick = { onThemeChange(ThemeMode.SYSTEM) }, label = { Text("System") })
+                    FilterChip(selected = prefsState.themeMode == ThemeMode.LIGHT, onClick = { onThemeChange(ThemeMode.LIGHT) }, label = { Text(if (strings.isBn) "লাইট" else "Light") })
+                    FilterChip(selected = prefsState.themeMode == ThemeMode.DARK, onClick = { onThemeChange(ThemeMode.DARK) }, label = { Text(if (strings.isBn) "ডার্ক" else "Dark") })
+                    FilterChip(selected = prefsState.themeMode == ThemeMode.SYSTEM, onClick = { onThemeChange(ThemeMode.SYSTEM) }, label = { Text(if (strings.isBn) "সিস্টেম" else "System") })
                 }
             }
             item {
@@ -456,12 +472,21 @@ fun SettingsScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
                                 Text(strings.securityPinLabel, style = MaterialTheme.typography.titleMedium)
-                                Text(if (prefsState.pinHash.isEmpty()) "Not configured" else "Enabled", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    if (prefsState.pinHash.isEmpty()) (if (strings.isBn) "সেট করা নেই" else "Not configured")
+                                    else (if (strings.isBn) "চালু আছে" else "Enabled"),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { showPinDialog = true }) { Text(if (prefsState.pinHash.isEmpty()) "Set PIN" else "Change") }
+                                OutlinedButton(onClick = { showPinDialog = true }) {
+                                    Text(
+                                        if (prefsState.pinHash.isEmpty()) (if (strings.isBn) "পিন দিন" else "Set PIN")
+                                        else (if (strings.isBn) "পরিবর্তন" else "Change")
+                                    )
+                                }
                                 if (prefsState.pinHash.isNotEmpty()) {
-                                    TextButton(onClick = { onSetPin("") }) { Text("Clear") }
+                                    TextButton(onClick = { onSetPin("") }) { Text(if (strings.isBn) "বন্ধ" else "Clear") }
                                 }
                             }
                         }
@@ -469,7 +494,11 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(strings.biometricLabel, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    if (prefsState.biometricEnabled) "Active (verifies fingerprint on open)" else "Tap to verify & enable fingerprint",
+                                    if (prefsState.biometricEnabled) {
+                                        if (strings.isBn) "চালু আছে (অ্যাপ খোলার সময় ফিঙ্গারপ্রিন্ট চাইবে)" else "Active (verifies fingerprint on open)"
+                                    } else {
+                                        if (strings.isBn) "ফিঙ্গারপ্রিন্ট চালু করতে ট্যাপ করুন" else "Tap to verify & enable fingerprint"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -483,7 +512,7 @@ fun SettingsScreen(
                                         BiometricHelper.launch(
                                             context = context,
                                             title = strings.appName,
-                                            subtitle = "Verify fingerprint to enable lock",
+                                            subtitle = if (strings.isBn) "লক চালু করতে ফিঙ্গারপ্রিন্ট যাচাই করুন" else "Verify fingerprint to enable lock",
                                             negativeButtonText = strings.cancel,
                                             onSuccess = { onToggleBiometric(true) },
                                             onError = onBiometricError
@@ -524,7 +553,11 @@ fun SettingsScreen(
                 if (integrityReport != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Balanced: ${integrityReport.isBalanced} • Debits: ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • Credits: ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)} • Entries: ${integrityReport.totalLedgerEntries}",
+                        if (strings.isBn) {
+                            "ব্যালেন্স ঠিক: ${if (integrityReport.isBalanced) "হ্যাঁ" else "না"} • ডেবিট: ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • ক্রেডিট: ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)} • এন্ট্রি: ${integrityReport.totalLedgerEntries}"
+                        } else {
+                            "Balanced: ${integrityReport.isBalanced} • Debits: ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • Credits: ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)} • Entries: ${integrityReport.totalLedgerEntries}"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (integrityReport.isBalanced) EmeraldDeep else ExpenseRed
                     )
@@ -542,7 +575,7 @@ fun SettingsScreen(
                 }
             }
             item {
-                Text("Recent Audit Trail", style = MaterialTheme.typography.titleMedium)
+                Text(if (strings.isBn) "সাম্প্রতিক অডিট লগ" else "Recent Audit Trail", style = MaterialTheme.typography.titleMedium)
             }
             items(auditLogs.take(15), key = { it.id }) { log ->
                 Text("• [${log.action}] ${log.summary}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -572,7 +605,7 @@ fun SettingsScreen(
         var newPin by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
-            title = { Text("Set 4-6 Digit PIN") },
+            title = { Text(if (strings.isBn) "৪-৬ সংখ্যার পিন সেট করুন" else "Set 4-6 Digit PIN") },
             text = {
                 OutlinedTextField(
                     value = newPin,
@@ -616,7 +649,10 @@ fun BackupRestoreScreen(
         if (uri != null) pendingDeleteBackupUri = uri
     }
 
-    Scaffold(topBar = { HisabTopBar(strings.backupRestoreTitle, onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(strings.backupRestoreTitle, onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -631,13 +667,25 @@ fun BackupRestoreScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("100% Offline SAF Backup & Delete", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                     Text(
-                        "Export your entire SQLite ledger to JSON, restore from any backup file, delete an old backup JSON file from storage, or reset all data to ৳0.00.",
+                        if (strings.isBn) "১০০% অফলাইন ব্যাকআপ, রিস্টোর ও ডিলেট" else "100% Offline SAF Backup & Delete",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = EmeraldDeep
+                    )
+                    Text(
+                        if (strings.isBn) {
+                            "আপনার সম্পূর্ণ SQLite লেজার JSON ফাইলে ব্যাকআপ নিন, যেকোনো ব্যাকআপ রিস্টোর করুন, স্টোরেজ থেকে পুরনো .json ব্যাকআপ ফাইল ডিলেট করুন, অথবা সব হিসাব ৳0.00-এ রিসেট করুন।"
+                        } else {
+                            "Export your entire SQLite ledger to JSON, restore from any backup file, delete an old backup JSON file from storage, or reset all data to ৳0.00."
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Before restoring, My Hisab verifies debit == credit balance integrity so corrupted files never overwrite your data.",
+                        if (strings.isBn) {
+                            "রিস্টোর করার আগে আমার হিসাব ডেবিট == ক্রেডিট সঠিকতা যাচাই করে নেয়, যাতে ভুল বা নষ্ট ফাইল আপনার ডাটা নষ্ট করতে না পারে।"
+                        } else {
+                            "Before restoring, My Hisab verifies debit == credit balance integrity so corrupted files never overwrite your data."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -695,7 +743,7 @@ fun BackupRestoreScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteBackupUri = null },
             title = { Text(strings.deleteBackupFile) },
-            text = { Text("Delete the selected backup file from your device storage?") },
+            text = { Text(if (strings.isBn) "সিলেক্ট করা ব্যাকআপ ফাইলটি ডিভাইস স্টোরেজ থেকে ডিলেট করবেন?" else "Delete the selected backup file from your device storage?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -740,7 +788,10 @@ fun BuildInfoScreen(
         runCatching { uriHandler.openUri(url) }
     }
 
-    Scaffold(topBar = { HisabTopBar(strings.buildPageTitle, onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(strings.buildPageTitle, onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -755,7 +806,11 @@ fun BuildInfoScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Built & Maintained By", style = MaterialTheme.typography.labelMedium, color = EmeraldDeep)
+                        Text(
+                            if (strings.isBn) "নির্মাতা ও রক্ষণাবেক্ষণ" else "Built & Maintained By",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldDeep
+                        )
                         Text(
                             "Gm millat (Anondo)",
                             style = MaterialTheme.typography.headlineSmall,
@@ -786,27 +841,31 @@ fun BuildInfoScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Connect & Portfolio", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                        Text(
+                            if (strings.isBn) "যোগাযোগ ও পোর্টফোলিও" else "Connect & Portfolio",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EmeraldDeep
+                        )
                         ProfileLinkRow(
-                            label = "Portfolio",
+                            label = if (strings.isBn) "পোর্টফোলিও" else "Portfolio",
                             displayUrl = "gmanondo.me",
                             onClick = { openLink("https://gmanondo.me") }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                         ProfileLinkRow(
-                            label = "Facebook",
+                            label = if (strings.isBn) "ফেসবুক" else "Facebook",
                             displayUrl = "facebook.com/user.fakefox",
                             onClick = { openLink("https://www.facebook.com/user.fakefox") }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                         ProfileLinkRow(
-                            label = "LinkedIn",
+                            label = if (strings.isBn) "লিঙ্কডইন" else "LinkedIn",
                             displayUrl = "linkedin.com/in/gm-anondo",
                             onClick = { openLink("https://www.linkedin.com/in/gm-anondo") }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                         ProfileLinkRow(
-                            label = "Email",
+                            label = if (strings.isBn) "ইমেইল" else "Email",
                             displayUrl = "eng.gmanondo@gmail.com",
                             onClick = { openLink("mailto:eng.gmanondo@gmail.com") }
                         )
@@ -821,20 +880,30 @@ fun BuildInfoScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Application Build Details", style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
-                        BuildRow("App Name", "My Hisab (আমার হিসাব)")
+                        Text(
+                            if (strings.isBn) "অ্যাপ্লিকেশন বিল্ড বিবরণ" else "Application Build Details",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EmeraldDeep
+                        )
+                        BuildRow(if (strings.isBn) "অ্যাপের নাম" else "App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Version", "1.5.0 (Build 7)")
+                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.1 (Build 8)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Package ID", "com.myhisab.app")
+                        BuildRow(if (strings.isBn) "প্যাকেজ আইডি" else "Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Currency & Timezone", "BDT (৳) • Asia/Dhaka\nDD-MM-YYYY")
+                        BuildRow(if (strings.isBn) "মুদ্রা ও সময় অঞ্চল" else "Currency & Timezone", "BDT (৳) • Asia/Dhaka\nDD-MM-YYYY")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Architecture", "Kotlin • Jetpack Compose\nMaterial 3 • MVVM")
+                        BuildRow(if (strings.isBn) "আর্কিটেকচার" else "Architecture", "Kotlin • Jetpack Compose\nMaterial 3 • MVVM")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Storage", "Room SQLite\nInteger Poisha Double-Entry")
+                        BuildRow(
+                            if (strings.isBn) "স্টোরেজ" else "Storage",
+                            if (strings.isBn) "Room SQLite\nপয়সা-নির্ভুল ডাবল-এন্ট্রি" else "Room SQLite\nInteger Poisha Double-Entry"
+                        )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow("Network Access", "100% Offline\nZero INTERNET Permission")
+                        BuildRow(
+                            if (strings.isBn) "নেটওয়ার্ক অ্যাক্সেস" else "Network Access",
+                            if (strings.isBn) "১০০% অফলাইন\nকোনো INTERNET পারমিশন নেই" else "100% Offline\nZero INTERNET Permission"
+                        )
                     }
                 }
             }
@@ -848,7 +917,11 @@ fun BuildInfoScreen(
                 if (integrityReport != null) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Balanced: ${integrityReport.isBalanced} • Debits = ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • Credits = ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)}",
+                        if (strings.isBn) {
+                            "ব্যালেন্স ঠিক: ${if (integrityReport.isBalanced) "হ্যাঁ" else "না"} • ডেবিট = ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • ক্রেডিট = ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)}"
+                        } else {
+                            "Balanced: ${integrityReport.isBalanced} • Debits = ${MoneyAndDate.formatPoisha(integrityReport.totalDebitPoisha)} • Credits = ${MoneyAndDate.formatPoisha(integrityReport.totalCreditPoisha)}"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (integrityReport.isBalanced) EmeraldDeep else ExpenseRed
                     )

@@ -303,7 +303,7 @@ fun OverviewScreen(
             ) {
                 AssistChip(onClick = { onNavigateForm(TransactionType.INCOME) }, label = { Text(strings.addIncome) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.EXPENSE) }, label = { Text(strings.addExpense) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
-                AssistChip(onClick = { onNavigateForm(TransactionType.OTHER_DEPOSIT) }, label = { Text("Add Bank/Cash Balance") }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
+                AssistChip(onClick = { onNavigateForm(TransactionType.OTHER_DEPOSIT) }, label = { Text(strings.addBalanceChip) }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.ACCOUNT_TRANSFER) }, label = { Text(strings.transferMoney) }, leadingIcon = { Icon(Icons.Default.SwapHoriz, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.BORROWED) }, label = { Text(strings.borrowMoney) }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.LENT) }, label = { Text(strings.lendMoney) })
@@ -380,8 +380,9 @@ fun OverviewScreen(
                         snap.funds.forEach { f ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(f.fund.name, style = MaterialTheme.typography.bodyMedium)
+                                val leftWord = if (strings.isBn) "বাকি" else "left"
                                 Text(
-                                    "${MoneyAndDate.formatPoisha(f.remainingPoisha)} left / ${MoneyAndDate.formatPoisha(f.originalAmountPoisha)}",
+                                    "${MoneyAndDate.formatPoisha(f.remainingPoisha)} $leftWord / ${MoneyAndDate.formatPoisha(f.originalAmountPoisha)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = EmeraldDeep
                                 )
@@ -444,6 +445,7 @@ fun OverviewScreen(
                     accounts = accountsMap,
                     categories = catsMap,
                     people = peopleMap,
+                    strings = strings,
                     onEdit = { onEditTransaction(tx) },
                     onDelete = { pendingDeleteTx = tx }
                 )
@@ -457,11 +459,11 @@ fun OverviewScreen(
         var chosenAccount by remember(item) { mutableStateOf(accountList.firstOrNull { it.isDefault } ?: accountList.firstOrNull()) }
         AlertDialog(
             onDismissRequest = { pendingExecuteItem = null },
-            title = { Text(item.title) },
+            title = { Text(if (language == AppLanguage.BN) item.titleBn else item.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Amount: ${MoneyAndDate.formatPoisha(item.amountPoisha)}")
-                    Text("Select account to record this today:")
+                    Text((if (strings.isBn) "পরিমাণ: " else "Amount: ") + MoneyAndDate.formatPoisha(item.amountPoisha))
+                    Text(if (strings.isBn) "আজ রেকর্ড করার জন্য অ্যাকাউন্ট বাছাই করুন:" else "Select account to record this today:")
                     accountList.forEach { acc ->
                         Row(
                             modifier = Modifier
@@ -471,7 +473,7 @@ fun OverviewScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(acc.name, fontWeight = if (chosenAccount?.id == acc.id) FontWeight.Bold else FontWeight.Normal)
-                            if (chosenAccount?.id == acc.id) Text("Selected", color = EmeraldDeep)
+                            if (chosenAccount?.id == acc.id) Text(if (strings.isBn) "নির্বাচিত" else "Selected", color = EmeraldDeep)
                         }
                     }
                 }
@@ -512,8 +514,8 @@ fun OverviewScreen(
             title = { Text(strings.handReconciliationTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BreakdownRow("Cash Inflows (+)", MoneyAndDate.formatPoisha(snap.cashInflowsPoisha))
-                    BreakdownRow("Cash Outflows (−)", MoneyAndDate.formatPoisha(snap.cashOutflowsPoisha))
+                    BreakdownRow(if (strings.isBn) "মোট ক্যাশ প্রবেশ (+)" else "Cash Inflows (+)", MoneyAndDate.formatPoisha(snap.cashInflowsPoisha))
+                    BreakdownRow(if (strings.isBn) "মোট ক্যাশ বাহির (−)" else "Cash Outflows (−)", MoneyAndDate.formatPoisha(snap.cashOutflowsPoisha))
                     HorizontalDivider()
                     BreakdownRow(strings.shouldBeInHand, MoneyAndDate.formatPoisha(snap.cashBalancePoisha), bold = true)
                     BreakdownRow(strings.bankBalance, MoneyAndDate.formatPoisha(snap.bankBalancePoisha))
@@ -528,7 +530,7 @@ fun OverviewScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { showHandBreakdown = false }) { Text("OK") }
+                Button(onClick = { showHandBreakdown = false }) { Text(if (strings.isBn) "ঠিক আছে" else "OK") }
             }
         )
     }

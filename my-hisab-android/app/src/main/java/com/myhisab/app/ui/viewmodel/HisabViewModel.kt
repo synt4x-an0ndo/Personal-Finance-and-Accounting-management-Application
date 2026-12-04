@@ -93,6 +93,9 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun bn(en: String, bn: String): String =
+        if (prefsState.value.language == AppLanguage.BN) bn else en
+
     fun clearStatus() {
         _statusMessage.value = null
     }
@@ -132,7 +135,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun completeOnboardingClean() {
         viewModelScope.launch {
-            runAction("Started fresh with all balances at ৳0.00.") {
+            runAction(bn("Started fresh with all balances at ৳0.00.", "সব ব্যালেন্স ৳0.00 দিয়ে নতুন শুরু হয়েছে।")) {
                 repo.resetAllToZero()
                 prefs.clearActualCashInHand()
                 prefs.setOnboardingCompleted(true)
@@ -142,7 +145,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetAllToZero() {
         viewModelScope.launch {
-            runAction("All balances, transactions, debts & funds reset to ৳0.00.") {
+            runAction(bn("All balances, transactions, debts & funds reset to ৳0.00.", "সব ব্যালেন্স, লেনদেন, দেনা-পাওনা ও ফান্ড ৳0.00-এ রিসেট হয়েছে।")) {
                 repo.resetAllToZero()
                 prefs.clearActualCashInHand()
                 prefs.setOnboardingCompleted(true)
@@ -152,14 +155,17 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteBackupUri(uri: Uri) {
         viewModelScope.launch {
-            runAction("Backup file deleted from storage.") {
+            runAction(bn("Backup file deleted from storage.", "ব্যাকআপ ফাইল স্টোরেজ থেকে ডিলেট হয়েছে।")) {
                 val deleted = withContext(Dispatchers.IO) {
                     val cr = getApplication<Application>().contentResolver
                     val docDeleted = runCatching { DocumentsContract.deleteDocument(cr, uri) }.getOrDefault(false)
                     if (docDeleted) true else runCatching { cr.delete(uri, null, null) > 0 }.getOrDefault(false)
                 }
                 if (!deleted) {
-                    error("This storage provider does not allow deleting that file directly. Delete it from your phone's Files app.")
+                    error(bn(
+                        "This storage provider does not allow deleting that file directly. Delete it from your phone's Files app.",
+                        "এই স্টোরেজ প্রোভাইডার সরাসরি ফাইল ডিলেট করতে দেয়নি। ফোনের Files অ্যাপ থেকে ডিলেট করুন।"
+                    ))
                 }
             }
         }
@@ -167,7 +173,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadDec2026OpeningDataNow() {
         viewModelScope.launch {
-            runAction("Loaded 03-12-2026 opening balances, debts & planned items.") {
+            runAction(bn("Loaded 03-12-2026 opening balances, debts & planned items.", "০৩-১২-২০২৬ ওপেনিং ব্যালেন্স, দেনা ও পরিকল্পিত আইটেম লোড হয়েছে।")) {
                 repo.initializeDec2026OpeningData()
                 prefs.setOnboardingCompleted(true)
             }
@@ -187,14 +193,14 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     fun setPin(pin: String) {
         viewModelScope.launch {
             prefs.setPin(pin)
-            _statusMessage.value = if (pin.isBlank()) "PIN lock disabled." else "PIN lock enabled."
+            _statusMessage.value = if (pin.isBlank()) bn("PIN lock disabled.", "পিন লক বন্ধ করা হয়েছে।") else bn("PIN lock enabled.", "পিন লক চালু করা হয়েছে।")
         }
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
         viewModelScope.launch {
             prefs.setBiometricEnabled(enabled)
-            _statusMessage.value = if (enabled) "Fingerprint / Biometric lock enabled." else "Fingerprint / Biometric lock disabled."
+            _statusMessage.value = if (enabled) bn("Fingerprint / Biometric lock enabled.", "ফিঙ্গারপ্রিন্ট / বায়োমেট্রিক লক চালু হয়েছে।") else bn("Fingerprint / Biometric lock disabled.", "ফিঙ্গারপ্রিন্ট লক বন্ধ করা হয়েছে।")
         }
     }
 
@@ -216,7 +222,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createAccount(name: String, type: AccountType, openingBalance: String, makeDefault: Boolean, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
-            runAction("Account created.") {
+            runAction(bn("Account created.", "অ্যাকাউন্ট তৈরি হয়েছে।")) {
                 repo.createAccount(name, type, openingBalance, makeDefault)
                 onSuccess()
             }
@@ -225,7 +231,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateAccount(id: Long, name: String, type: AccountType, makeDefault: Boolean, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
-            runAction("Account updated.") {
+            runAction(bn("Account updated.", "অ্যাকাউন্ট আপডেট হয়েছে।")) {
                 repo.updateAccount(id, name, type, makeDefault)
                 onSuccess()
             }
@@ -234,31 +240,31 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteAccount(id: Long) {
         viewModelScope.launch {
-            runAction("Account deleted.") { repo.deleteAccount(id) }
+            runAction(bn("Account deleted.", "অ্যাকাউন্ট মুছে ফেলা হয়েছে।")) { repo.deleteAccount(id) }
         }
     }
 
     fun createCategory(name: String, nameBn: String, type: CategoryType) {
         viewModelScope.launch {
-            runAction("Category saved.") { repo.createCategory(name, nameBn, type) }
+            runAction(bn("Category saved.", "ক্যাটাগরি সংরক্ষণ হয়েছে।")) { repo.createCategory(name, nameBn, type) }
         }
     }
 
     fun updateCategory(id: Long, name: String, nameBn: String) {
         viewModelScope.launch {
-            runAction("Category updated.") { repo.updateCategory(id, name, nameBn) }
+            runAction(bn("Category updated.", "ক্যাটাগরি আপডেট হয়েছে।")) { repo.updateCategory(id, name, nameBn) }
         }
     }
 
     fun deleteCategory(id: Long) {
         viewModelScope.launch {
-            runAction("Category deleted.") { repo.deleteCategory(id) }
+            runAction(bn("Category deleted.", "ক্যাটাগরি মুছে ফেলা হয়েছে।")) { repo.deleteCategory(id) }
         }
     }
 
     fun saveTransaction(request: TransactionRequest, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            runAction("Transaction saved.") {
+            runAction(bn("Transaction saved.", "লেনদেন সংরক্ষণ হয়েছে।")) {
                 repo.saveTransaction(request)
                 onSuccess()
             }
@@ -267,13 +273,14 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTransaction(id: Long) {
         viewModelScope.launch {
-            runAction("Transaction deleted.") { repo.deleteTransaction(id) }
+            runAction(bn("Transaction deleted.", "লেনদেন মুছে ফেলা হয়েছে।")) { repo.deleteTransaction(id) }
         }
     }
 
     fun executePlannedItem(item: PlannedItemEntity, accountId: Long) {
         viewModelScope.launch {
-            runAction("Recorded planned item: ${item.title}") {
+            val itemName = if (prefsState.value.language == AppLanguage.BN) item.titleBn else item.title
+            runAction(bn("Recorded planned item: $itemName", "পরিকল্পিত আইটেম রেকর্ড হয়েছে: $itemName")) {
                 repo.executePlannedItem(item, accountId)
             }
         }
@@ -290,18 +297,24 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { report ->
                     _integrityReport.value = report
                     _statusMessage.value = if (report.isBalanced) {
-                        "Ledger verified: Debits = Credits (${MoneyAndDate.formatPoisha(report.totalDebitPoisha)})."
+                        bn(
+                            "Ledger verified: Debits = Credits (${MoneyAndDate.formatPoisha(report.totalDebitPoisha)}).",
+                            "লেজার যাচাই সফল: ডেবিট = ক্রেডিট (${MoneyAndDate.formatPoisha(report.totalDebitPoisha)})।"
+                        )
                     } else {
-                        "Integrity warning detected! Unbalanced: ${report.unbalancedTransactions}."
+                        bn(
+                            "Integrity warning detected! Unbalanced: ${report.unbalancedTransactions}.",
+                            "লেজার অসামঞ্জস্য পাওয়া গেছে! অসামঞ্জস্য: ${report.unbalancedTransactions}।"
+                        )
                     }
                 }
-                .onFailure { _statusMessage.value = it.message ?: "Integrity check failed." }
+                .onFailure { _statusMessage.value = it.message ?: bn("Integrity check failed.", "যাচাই ব্যর্থ হয়েছে।") }
         }
     }
 
     fun exportBackupToUri(uri: Uri) {
         viewModelScope.launch {
-            runAction("Backup exported successfully.") {
+            runAction(bn("Backup exported successfully.", "ব্যাকআপ সফলভাবে এক্সপোর্ট হয়েছে।")) {
                 val json = withContext(Dispatchers.IO) { repo.exportBackupJson() }
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
@@ -314,7 +327,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreBackupFromUri(uri: Uri) {
         viewModelScope.launch {
-            runAction("Backup restored & verified.") {
+            runAction(bn("Backup restored & verified.", "ব্যাকআপ রিস্টোর ও যাচাই সফল হয়েছে।")) {
                 val json = withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { inp ->
                         inp.bufferedReader(Charsets.UTF_8).readText()
@@ -327,7 +340,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportReportCsvToUri(uri: Uri, report: PeriodReport) {
         viewModelScope.launch {
-            runAction("CSV report exported.") {
+            runAction(bn("CSV report exported.", "CSV রিপোর্ট এক্সপোর্ট হয়েছে।")) {
                 val accountsMap = (dashboard.value?.accounts ?: emptyList()).associate { it.account.id to it.account }
                 val catsMap = categories.value.associateBy { it.id }
                 val peopleMap = people.value.associateBy { it.id }
@@ -344,7 +357,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportReportPdfToUri(uri: Uri, report: PeriodReport) {
         viewModelScope.launch {
-            runAction("PDF report exported.") {
+            runAction(bn("PDF report exported.", "PDF রিপোর্ট এক্সপোর্ট হয়েছে।")) {
                 val accountsMap = (dashboard.value?.accounts ?: emptyList()).associate { it.account.id to it.account }
                 val catsMap = categories.value.associateBy { it.id }
                 val peopleMap = people.value.associateBy { it.id }

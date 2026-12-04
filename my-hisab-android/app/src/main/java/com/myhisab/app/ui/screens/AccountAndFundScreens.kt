@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -138,7 +139,7 @@ fun AccountsScreen(
                         Text(
                             buildString {
                                 append(summary.account.type.name)
-                                if (summary.account.isDefault) append(" • Default")
+                                if (summary.account.isDefault) append(if (strings.isBn) " • ডিফল্ট" else " • Default")
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -172,7 +173,7 @@ fun AccountsScreen(
 
         AlertDialog(
             onDismissRequest = { showCreateDialog = false; editTarget = null },
-            title = { Text(if (editing == null) strings.addAccount else "Edit Account") },
+            title = { Text(if (editing == null) strings.addAccount else strings.editAccount) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -209,7 +210,7 @@ fun AccountsScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = makeDefault, onCheckedChange = { makeDefault = it })
-                        Text("Set as default account")
+                        Text(strings.setAsDefaultAccount)
                     }
                 }
             },
@@ -233,6 +234,7 @@ fun AccountsScreen(
 
 @Composable
 fun AccountDetailsScreen(
+    strings: AppStrings,
     accountId: Long,
     accounts: List<AccountSummary>,
     transactions: List<TransactionEntity>,
@@ -248,7 +250,10 @@ fun AccountDetailsScreen(
     val personMap = people.associateBy { it.id }
     val filteredTxs = transactions.filter { it.accountId == accountId || it.fromAccountId == accountId || it.toAccountId == accountId }
 
-    Scaffold(topBar = { HisabTopBar(summary?.account?.name ?: "Account Details", onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(summary?.account?.name ?: (if (strings.isBn) "অ্যাকাউন্ট বিবরণ" else "Account Details"), onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -270,9 +275,9 @@ fun AccountDetailsScreen(
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onAddTransaction(TransactionType.INCOME) }, modifier = Modifier.weight(1f)) { Text("Income") }
-                        OutlinedButton(onClick = { onAddTransaction(TransactionType.EXPENSE) }, modifier = Modifier.weight(1f)) { Text("Expense") }
-                        OutlinedButton(onClick = { onAddTransaction(TransactionType.ACCOUNT_TRANSFER) }, modifier = Modifier.weight(1f)) { Text("Transfer") }
+                        OutlinedButton(onClick = { onAddTransaction(TransactionType.INCOME) }, modifier = Modifier.weight(1f)) { Text(strings.filterIncome) }
+                        OutlinedButton(onClick = { onAddTransaction(TransactionType.EXPENSE) }, modifier = Modifier.weight(1f)) { Text(strings.filterExpense) }
+                        OutlinedButton(onClick = { onAddTransaction(TransactionType.ACCOUNT_TRANSFER) }, modifier = Modifier.weight(1f)) { Text(strings.filterTransfer) }
                     }
                 }
             }
@@ -282,6 +287,7 @@ fun AccountDetailsScreen(
                     accounts = accMap,
                     categories = catMap,
                     people = personMap,
+                    strings = strings,
                     onEdit = { onEditTransaction(tx) }
                 )
             }
@@ -304,7 +310,10 @@ fun FundsScreen(
     val catMap = categories.associateBy { it.id }
     val personMap = people.associateBy { it.id }
 
-    Scaffold(topBar = { HisabTopBar(strings.fundsTitle, onBack = onBack) }) { pad ->
+    Scaffold(
+        topBar = { HisabTopBar(strings.fundsTitle, onBack = onBack) },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { pad ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -313,7 +322,11 @@ fun FundsScreen(
             if (funds.isEmpty()) {
                 item {
                     Text(
-                        "No loan or restricted funds yet. When you record a borrowing, a dedicated Loan Fund is created automatically to track its unspent balance.",
+                        if (strings.isBn) {
+                            "এখনো কোনো লোন ফান্ড নেই। যখন আপনি ধার নেবেন, তখন অবশিষ্ট টাকা ট্র্যাক করতে স্বয়ংক্রিয়ভাবে একটি লোন ফান্ড তৈরি হবে।"
+                        } else {
+                            "No loan or restricted funds yet. When you record a borrowing, a dedicated Loan Fund is created automatically to track its unspent balance."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -330,25 +343,25 @@ fun FundsScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(f.fund.name, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
                                 if (f.sourcePersonName.isNotEmpty()) {
-                                    Text("From: ${f.sourcePersonName}", style = MaterialTheme.typography.labelMedium)
+                                    Text((if (strings.isBn) "দাতা: " else "From: ") + f.sourcePersonName, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(8.dp))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Original: ${MoneyAndDate.formatPoisha(f.originalAmountPoisha)}", style = MaterialTheme.typography.bodyMedium)
-                                Text("Spent: ${MoneyAndDate.formatPoisha(f.spentPoisha)}", style = MaterialTheme.typography.bodyMedium, color = ExpenseRed)
-                                Text("Remaining: ${MoneyAndDate.formatPoisha(f.remainingPoisha)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                                Text((if (strings.isBn) "মোট: " else "Original: ") + MoneyAndDate.formatPoisha(f.originalAmountPoisha), style = MaterialTheme.typography.bodyMedium)
+                                Text((if (strings.isBn) "খরচ: " else "Spent: ") + MoneyAndDate.formatPoisha(f.spentPoisha), style = MaterialTheme.typography.bodyMedium, color = ExpenseRed)
+                                Text((if (strings.isBn) "বাকি: " else "Remaining: ") + MoneyAndDate.formatPoisha(f.remainingPoisha), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = EmeraldDeep)
                             }
                             val fundTxs = transactions.filter { it.fundId == f.fund.id }
                             if (fundTxs.isNotEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 fundTxs.forEach { tx ->
-                                    TransactionRowCard(tx = tx, accounts = accMap, categories = catMap, people = personMap)
+                                    TransactionRowCard(tx = tx, accounts = accMap, categories = catMap, people = personMap, strings = strings)
                                 }
                             }
                             if (f.remainingPoisha > 0L) {
                                 OutlinedButton(onClick = onSpendFromFund, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Record Expense from ${f.fund.name}")
+                                    Text(if (strings.isBn) "${f.fund.name} থেকে খরচ লিখুন" else "Record Expense from ${f.fund.name}")
                                 }
                             }
                         }
