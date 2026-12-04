@@ -89,6 +89,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
     val integrity by vm.integrityReport.collectAsStateWithLifecycle()
     val aiMessages by vm.aiMessages.collectAsStateWithLifecycle()
     val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
+    val availableGroqModels by vm.availableGroqModels.collectAsStateWithLifecycle()
 
     val strings = stringsFor(prefsState.language)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -388,8 +389,10 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onOpenCategories = { navController.navigate("categories") },
                             onOpenBackupRestore = { navController.navigate("backup") },
                             onOpenBuild = { navController.navigate("build") },
+                            availableGroqModels = availableGroqModels,
                             onSetGroqApiKey = vm::setGroqApiKey,
                             onSetGroqModel = vm::setGroqModel,
+                            onRefreshGroqModels = { vm.refreshGroqModels() },
                             onResetAllToZero = vm::resetAllToZero
                         )
                     }

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +32,7 @@ data class UserPrefsState(
     val noteCountsSerialized: String = "",
     val lastCountedDate: String = "",
     val groqApiKey: String = "",
-    val groqModel: String = "llama-3.3-70b-versatile"
+    val groqModel: String = GroqAiClient.DEFAULT_MODEL
 )
 
 class UserPreferences(private val context: Context) {
@@ -53,20 +54,22 @@ class UserPreferences(private val context: Context) {
             if (e is IOException) emit(emptyPreferences()) else throw e
         }
         .map { prefs ->
-        val rawCash = prefs[Keys.ACTUAL_CASH_IN_HAND_POISHA]
-        UserPrefsState(
-            language = prefs[Keys.LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() } ?: AppLanguage.EN,
-            themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.LIGHT,
-            onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
-            pinHash = prefs[Keys.PIN_HASH] ?: "",
-            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
-            actualCashInHandPoisha = if (rawCash == null || rawCash < 0L) null else rawCash,
-            noteCountsSerialized = prefs[Keys.NOTE_COUNTS] ?: "",
-            lastCountedDate = prefs[Keys.LAST_COUNTED_DATE] ?: "",
-            groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
-            groqModel = prefs[Keys.GROQ_MODEL]?.takeIf { it.isNotBlank() } ?: "llama-3.3-70b-versatile"
-        )
-    }
+            val rawCash = prefs[Keys.ACTUAL_CASH_IN_HAND_POISHA]
+            UserPrefsState(
+                language = prefs[Keys.LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() } ?: AppLanguage.EN,
+                themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.LIGHT,
+                onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
+                pinHash = prefs[Keys.PIN_HASH] ?: "",
+                biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
+                actualCashInHandPoisha = if (rawCash == null || rawCash < 0L) null else rawCash,
+                noteCountsSerialized = prefs[Keys.NOTE_COUNTS] ?: "",
+                lastCountedDate = prefs[Keys.LAST_COUNTED_DATE] ?: "",
+                groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
+                groqModel = prefs[Keys.GROQ_MODEL]?.takeIf {
+                    it.isNotBlank() && it != "llama-3.3-70b-versatile" && it != "llama-3.1-8b-instant"
+                } ?: GroqAiClient.DEFAULT_MODEL
+            )
+        }
 
     suspend fun setLanguage(language: AppLanguage) {
         context.dataStore.edit { it[Keys.LANGUAGE] = language.name }
@@ -111,7 +114,7 @@ class UserPreferences(private val context: Context) {
     }
 
     suspend fun setGroqModel(model: String) {
-        context.dataStore.edit { it[Keys.GROQ_MODEL] = model.trim().ifEmpty { "llama-3.3-70b-versatile" } }
+        context.dataStore.edit { it[Keys.GROQ_MODEL] = model.trim().ifEmpty { GroqAiClient.DEFAULT_MODEL } }
     }
 
     fun verifyPin(pin: String, savedHash: String): Boolean =

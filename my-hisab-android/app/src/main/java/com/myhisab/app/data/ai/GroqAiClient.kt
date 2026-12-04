@@ -46,16 +46,85 @@ data class AiParsedResponse(
     val proposal: AiTransactionProposal? = null
 )
 
+data class AiChatExecutionResult(
+    val response: AiParsedResponse,
+    val usedModel: String
+)
+
 data class AiChatTurn(
-    val role: String, // "user" or "assistant"
+    val role: String,
     val content: String
 )
 
 object GroqAiClient {
     private const val CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
     private const val TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-    const val DEFAULT_MODEL = "llama-3.3-70b-versatile"
+    private const val MODELS_URL = "https://api.groq.com/openai/v1/models"
+    const val DEFAULT_MODEL = "openai/gpt-oss-120b"
     const val WHISPER_MODEL = "whisper-large-v3-turbo"
+
+    private val PREFERRED_MODELS = listOf(
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
+        "qwen/qwen3-32b",
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct"
+    )
+
+    fun parseChatModelsFromJson(jsonStr: String): List<String> {
+        val data = JSONObject(jsonStr).optJSONArray("data") ?: return emptyList()
+        val raw = mutableListOf<String>()
+        for (i in 0 until data.length()) {
+            val obj = data.optJSONObject(i) ?: continue
+            val id = obj.optString("id", "").trim()
+            if (id.isEmpty()) continue
+            val active = obj.optBoolean("active", true)
+            if (!active) continue
+            val lower = id.lowercase()
+            if (lower.contains("whisper") ||
+                lower.contains("orpheus") ||
+                lower.contains("guard") ||
+                lower.contains("safeguard") ||
+                lower.contains("tts") ||
+                lower.contains("embed")
+            ) {
+                continue
+            }
+            raw.add(id)
+        }
+        val preferred = PREFERRED_MODELS.filter { it in raw }
+        val others = raw.filter { it !in preferred }.sorted()
+        return preferred + others
+    }
+
+    fun fetchAvailableChatModels(apiKey: String): List<String> {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            throw IllegalStateException("Groq API key is missing.")
+        }
+        val conn = (URL(MODELS_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Authorization", "Bearer $cleanKey")
+            setRequestProperty("Content-Type", "application/json")
+        }
+        return try {
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }.orEmpty()
+            if (status !in 200..299) {
+                val errMsg = runCatching {
+                    JSONObject(body).optJSONObject("error")?.optString("message")
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Groq HTTP $status"
+                throw IllegalStateException(errMsg)
+            }
+            parseChatModelsFromJson(body)
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     fun sendChatCompletion(
         apiKey: String,
@@ -63,12 +132,60 @@ object GroqAiClient {
         systemPrompt: String,
         history: List<AiChatTurn>,
         userMessage: String
-    ): AiParsedResponse {
+    ): AiChatExecutionResult {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
             throw IllegalStateException("Groq API key is missing. Add your Groq API key first.")
         }
 
+        val initialModel = model.trim().ifEmpty { DEFAULT_MODEL }
+        return try {
+            val parsed = executeSingleChatRequest(cleanKey, initialModel, systemPrompt, history, userMessage, useJsonFormat = true)
+            AiChatExecutionResult(parsed, initialModel)
+        } catch (e: IllegalStateException) {
+            val msgLower = (e.message ?: "").lowercase()
+            val isModelError = msgLower.contains("does not exist") ||
+                msgLower.contains("do not have access") ||
+                msgLower.contains("model_not_found") ||
+                msgLower.contains("decommissioned")
+            val isJsonModeError = msgLower.contains("response_format") || msgLower.contains("json_object")
+
+            if (isJsonModeError) {
+                val parsed = executeSingleChatRequest(cleanKey, initialModel, systemPrompt, history, userMessage, useJsonFormat = false)
+                return AiChatExecutionResult(parsed, initialModel)
+            }
+
+            if (isModelError) {
+                val available = runCatching { fetchAvailableChatModels(cleanKey) }.getOrDefault(emptyList())
+                val candidateModels = (available.filter { it != initialModel } + PREFERRED_MODELS.filter { it != initialModel }).distinct()
+                for (candidate in candidateModels.take(4)) {
+                    val attempt = runCatching {
+                        executeSingleChatRequest(cleanKey, candidate, systemPrompt, history, userMessage, useJsonFormat = true)
+                    }.recoverCatching { err ->
+                        val lower = (err.message ?: "").lowercase()
+                        if (lower.contains("response_format") || lower.contains("json_object")) {
+                            executeSingleChatRequest(cleanKey, candidate, systemPrompt, history, userMessage, useJsonFormat = false)
+                        } else {
+                            throw err
+                        }
+                    }
+                    if (attempt.isSuccess) {
+                        return AiChatExecutionResult(attempt.getOrThrow(), candidate)
+                    }
+                }
+            }
+            throw e
+        }
+    }
+
+    private fun executeSingleChatRequest(
+        cleanKey: String,
+        model: String,
+        systemPrompt: String,
+        history: List<AiChatTurn>,
+        userMessage: String,
+        useJsonFormat: Boolean
+    ): AiParsedResponse {
         val messages = JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", systemPrompt))
             history.takeLast(8).forEach { turn ->
@@ -78,17 +195,19 @@ object GroqAiClient {
         }
 
         val payload = JSONObject().apply {
-            put("model", model.ifBlank { DEFAULT_MODEL })
+            put("model", model)
             put("messages", messages)
-            put("temperature", 0.1)
-            put("max_tokens", 900)
-            put("response_format", JSONObject().put("type", "json_object"))
+            put("temperature", 0.15)
+            put("max_tokens", 2500)
+            if (useJsonFormat) {
+                put("response_format", JSONObject().put("type", "json_object"))
+            }
         }
 
         val conn = (URL(CHAT_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
-            readTimeout = 35_000
+            readTimeout = 45_000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $cleanKey")
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -114,7 +233,7 @@ object GroqAiClient {
                 .getJSONArray("choices")
                 .getJSONObject(0)
                 .getJSONObject("message")
-                .getString("content")
+                .optString("content", "")
 
             parseAiResponseJson(content)
         } finally {

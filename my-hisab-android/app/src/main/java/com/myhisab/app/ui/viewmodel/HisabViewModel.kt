@@ -115,6 +115,11 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val _aiBusy = MutableStateFlow(false)
     val aiBusy: StateFlow<Boolean> = _aiBusy.asStateFlow()
 
+    private val _availableGroqModels = MutableStateFlow(
+        listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+    )
+    val availableGroqModels: StateFlow<List<String>> = _availableGroqModels.asStateFlow()
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -132,7 +137,11 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setGroqApiKey(key: String) {
         viewModelScope.launch {
-            prefs.setGroqApiKey(key)
+            val trimmed = key.trim()
+            prefs.setGroqApiKey(trimmed)
+            if (trimmed.isNotEmpty()) {
+                refreshGroqModels(trimmed, silent = true)
+            }
             _statusMessage.value = bn("Groq API key saved locally.", "Groq API Key সেভ হয়েছে।")
         }
     }
@@ -141,6 +150,41 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setGroqModel(model)
             _statusMessage.value = bn("Groq model updated.", "Groq মডেল আপডেট হয়েছে।")
+        }
+    }
+
+    fun refreshGroqModels(overrideKey: String? = null, silent: Boolean = false) {
+        val key = (overrideKey ?: prefsState.value.groqApiKey).trim()
+        if (key.isEmpty()) {
+            if (!silent) {
+                _statusMessage.value = bn("Enter your Groq API key first.", "আগে Groq API Key দিন।")
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { GroqAiClient.fetchAvailableChatModels(key) }
+            }.onSuccess { models ->
+                if (models.isNotEmpty()) {
+                    _availableGroqModels.value = models
+                    if (prefsState.value.groqModel !in models) {
+                        prefs.setGroqModel(models.first())
+                    }
+                    if (!silent) {
+                        _statusMessage.value = bn(
+                            "Loaded ${models.size} active Groq models.",
+                            "${models.size}টি সক্রিয় Groq মডেল লোড হয়েছে।"
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                if (!silent) {
+                    _statusMessage.value = bn(
+                        "Could not load models: ${err.message}",
+                        "মডেল লোড করা যায়নি: ${err.message}"
+                    )
+                }
+            }
         }
     }
 
@@ -205,7 +249,7 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                     .takeLast(8)
                     .map { AiChatTurn(role = if (it.isUser) "user" else "assistant", content = it.text) }
 
-                val parsed = withContext(Dispatchers.IO) {
+                val execResult = withContext(Dispatchers.IO) {
                     GroqAiClient.sendChatCompletion(
                         apiKey = apiKey,
                         model = prefsState.value.groqModel,
@@ -214,6 +258,13 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
                         userMessage = trimmed
                     )
                 }
+                if (execResult.usedModel != prefsState.value.groqModel) {
+                    prefs.setGroqModel(execResult.usedModel)
+                    if (execResult.usedModel !in _availableGroqModels.value) {
+                        _availableGroqModels.value = listOf(execResult.usedModel) + _availableGroqModels.value
+                    }
+                }
+                val parsed = execResult.response
 
                 // Mark any earlier pending proposal superseded if AI issued a new proposal
                 val baseList = if (parsed.action == AiActionType.CONFIRM_ACTION) {

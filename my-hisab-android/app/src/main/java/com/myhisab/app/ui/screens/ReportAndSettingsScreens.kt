@@ -437,8 +437,10 @@ fun SettingsScreen(
     onOpenCategories: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenBuild: () -> Unit,
+    availableGroqModels: List<String> = listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"),
     onSetGroqApiKey: (String) -> Unit = {},
     onSetGroqModel: (String) -> Unit = {},
+    onRefreshGroqModels: () -> Unit = {},
     onResetAllToZero: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -557,6 +559,9 @@ fun SettingsScreen(
                             Button(onClick = { onSetGroqApiKey(groqKeyDraft) }) {
                                 Text(strings.aiSaveKeyBtn)
                             }
+                            OutlinedButton(onClick = onRefreshGroqModels) {
+                                Text(if (strings.isBn) "মডেল রিফ্রেশ" else "Refresh Models")
+                            }
                             if (prefsState.groqApiKey.isNotBlank()) {
                                 TextButton(onClick = { groqKeyDraft = ""; onSetGroqApiKey("") }) {
                                     Text(if (strings.isBn) "মুছুন" else "Clear", color = ExpenseRed)
@@ -564,8 +569,9 @@ fun SettingsScreen(
                             }
                         }
                         Text(strings.aiModelLabel, style = MaterialTheme.typography.labelMedium)
+                        val displayModels = (availableGroqModels + prefsState.groqModel).distinct()
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("llama-3.3-70b-versatile", "llama-3.1-8b-instant").forEach { modelId ->
+                            displayModels.forEach { modelId ->
                                 FilterChip(
                                     selected = prefsState.groqModel == modelId,
                                     onClick = { onSetGroqModel(modelId) },
@@ -932,7 +938,7 @@ fun BuildInfoScreen(
                         )
                         BuildRow(if (strings.isBn) "অ্যাপের নাম" else "App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.2 (Build 9)")
+                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.3 (Build 10)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(if (strings.isBn) "প্যাকেজ আইডি" else "Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

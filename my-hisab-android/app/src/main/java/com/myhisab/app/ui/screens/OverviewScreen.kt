@@ -194,9 +194,14 @@ fun OverviewScreen(
                         .padding(18.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(strings.ownMoneyBalance, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                        val netAfterDebtsHero = snap.totalAvailableBalancePoisha - snap.outstandingDebtPoisha
                         Text(
-                            MoneyAndDate.formatPoisha(snap.ownMoneyBalancePoisha),
+                            if (strings.isBn) "মোট ব্যালেন্স (ক্যাশ + ব্যাংক)" else "Total Balance (Cash + Bank)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha),
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White
                         )
@@ -210,14 +215,18 @@ fun OverviewScreen(
                                 Text(MoneyAndDate.formatPoisha(snap.bankBalancePoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(strings.loanFundsBalance, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
-                                Text(MoneyAndDate.formatPoisha(snap.restrictedFundRemainingPoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(strings.outstandingDebt, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+                                Text(MoneyAndDate.formatPoisha(snap.outstandingDebtPoisha), color = Color.White, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         Text(
-                            "${strings.totalPhysicalBalance}: ${MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha)}  •  ${strings.netWorth}: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}",
+                            if (strings.isBn) {
+                                "দেনা বাদে নিজের টাকা: ${MoneyAndDate.formatPoisha(netAfterDebtsHero)}  •  ${strings.netWorth}: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}"
+                            } else {
+                                "After Debts: ${MoneyAndDate.formatPoisha(netAfterDebtsHero)}  •  ${strings.netWorth}: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.9f)
                         )
                     }
                 }

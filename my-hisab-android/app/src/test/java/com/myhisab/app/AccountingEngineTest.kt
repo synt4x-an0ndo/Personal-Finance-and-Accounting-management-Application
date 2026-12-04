@@ -770,4 +770,27 @@ class AccountingEngineTest {
         assertEquals(AiActionType.ANSWER, answer.action)
         assertNull(answer.proposal)
     }
+
+    @Test
+    fun test21_groqModelsJsonParsingFiltersNonChatAndPrioritizesActive() {
+        val raw = """
+            {
+              "object": "list",
+              "data": [
+                {"id": "whisper-large-v3-turbo", "active": true},
+                {"id": "canopylabs/orpheus-v1-english", "active": true},
+                {"id": "meta-llama/llama-prompt-guard-2-86m", "active": true},
+                {"id": "qwen/qwen3.8-27b", "active": true},
+                {"id": "openai/gpt-oss-20b", "active": true},
+                {"id": "openai/gpt-oss-120b", "active": true},
+                {"id": "inactive-model", "active": false}
+              ]
+            }
+        """.trimIndent()
+        val parsed = GroqAiClient.parseChatModelsFromJson(raw)
+        assertEquals(
+            listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"),
+            parsed
+        )
+    }
 }
