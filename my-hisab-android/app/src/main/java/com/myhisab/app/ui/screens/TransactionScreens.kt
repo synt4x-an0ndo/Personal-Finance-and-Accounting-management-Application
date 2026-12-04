@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -60,6 +61,7 @@ import com.myhisab.app.domain.engine.DebtPosition
 import com.myhisab.app.domain.engine.FundSummary
 import com.myhisab.app.domain.engine.MoneyAndDate
 import com.myhisab.app.domain.engine.TransactionRequest
+import com.myhisab.app.domain.model.AccountType
 import com.myhisab.app.domain.model.AppLanguage
 import com.myhisab.app.domain.model.CategoryType
 import com.myhisab.app.domain.model.TransactionType
@@ -72,7 +74,8 @@ import com.myhisab.app.ui.theme.EmeraldDeep
 fun AddTransactionHubScreen(
     strings: AppStrings,
     onBack: () -> Unit,
-    onSelectType: (TransactionType) -> Unit
+    onSelectType: (TransactionType) -> Unit,
+    onOpenAi: () -> Unit = {}
 ) {
     val options = listOf(
         Triple(TransactionType.INCOME, strings.addIncome, strings.descIncome),
@@ -95,6 +98,31 @@ fun AddTransactionHubScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenAi() },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    border = BorderStroke(1.dp, EmeraldDeep.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = EmeraldDeep)
+                        Column {
+                            Text(strings.aiQuickChip, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (strings.isBn) "ভয়েস বা চ্যাটে বলুন — AI বুঝে Yes/No নিশ্চিত করে হিসাব লিখে দেবে"
+                                else "Speak or chat naturally — AI confirms Yes/No and records automatically",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
             items(options) { (type, title, desc) ->
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable { onSelectType(type) },
@@ -155,6 +183,11 @@ fun TransactionFormScreen(
     }
 
     val defaultAccId = initialAccountId?.takeIf { id -> accounts.any { it.account.id == id } }
+        ?: if (txType == TransactionType.DEBT_REPAYMENT) {
+            accounts.firstOrNull { it.account.type == AccountType.BANK }?.account?.id
+        } else {
+            null
+        }
         ?: accounts.firstOrNull { it.account.isDefault }?.account?.id
         ?: accounts.firstOrNull()?.account?.id
     var accountId by remember(editingTransaction, accounts, initialAccountId) {

@@ -29,7 +29,9 @@ data class UserPrefsState(
     val biometricEnabled: Boolean = false,
     val actualCashInHandPoisha: Long? = null,
     val noteCountsSerialized: String = "",
-    val lastCountedDate: String = ""
+    val lastCountedDate: String = "",
+    val groqApiKey: String = "",
+    val groqModel: String = "llama-3.3-70b-versatile"
 )
 
 class UserPreferences(private val context: Context) {
@@ -42,6 +44,8 @@ class UserPreferences(private val context: Context) {
         val ACTUAL_CASH_IN_HAND_POISHA = longPreferencesKey("actual_cash_in_hand_poisha")
         val NOTE_COUNTS = stringPreferencesKey("note_counts_serialized")
         val LAST_COUNTED_DATE = stringPreferencesKey("last_counted_date")
+        val GROQ_API_KEY = stringPreferencesKey("groq_api_key")
+        val GROQ_MODEL = stringPreferencesKey("groq_model")
     }
 
     val stateFlow: Flow<UserPrefsState> = context.dataStore.data
@@ -58,7 +62,9 @@ class UserPreferences(private val context: Context) {
             biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
             actualCashInHandPoisha = if (rawCash == null || rawCash < 0L) null else rawCash,
             noteCountsSerialized = prefs[Keys.NOTE_COUNTS] ?: "",
-            lastCountedDate = prefs[Keys.LAST_COUNTED_DATE] ?: ""
+            lastCountedDate = prefs[Keys.LAST_COUNTED_DATE] ?: "",
+            groqApiKey = prefs[Keys.GROQ_API_KEY] ?: "",
+            groqModel = prefs[Keys.GROQ_MODEL]?.takeIf { it.isNotBlank() } ?: "llama-3.3-70b-versatile"
         )
     }
 
@@ -98,6 +104,14 @@ class UserPreferences(private val context: Context) {
             it.remove(Keys.NOTE_COUNTS)
             it.remove(Keys.LAST_COUNTED_DATE)
         }
+    }
+
+    suspend fun setGroqApiKey(apiKey: String) {
+        context.dataStore.edit { it[Keys.GROQ_API_KEY] = apiKey.trim() }
+    }
+
+    suspend fun setGroqModel(model: String) {
+        context.dataStore.edit { it[Keys.GROQ_MODEL] = model.trim().ifEmpty { "llama-3.3-70b-versatile" } }
     }
 
     fun verifyPin(pin: String, savedHash: String): Boolean =

@@ -5,6 +5,10 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.myhisab.app.data.ai.AiActionType
+import com.myhisab.app.data.ai.AiChatTurn
+import com.myhisab.app.data.ai.AiTransactionProposal
+import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.data.backup.ReportExporter
 import com.myhisab.app.data.local.HisabDatabase
 import com.myhisab.app.data.local.entity.AccountEntity
@@ -36,8 +40,28 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
+
+enum class AiProposalStatus {
+    NONE,
+    PENDING,
+    CONFIRMED,
+    REJECTED
+}
+
+data class AiUiMessage(
+    val id: String = UUID.randomUUID().toString(),
+    val isUser: Boolean,
+    val text: String,
+    val proposal: AiTransactionProposal? = null,
+    val proposalStatus: AiProposalStatus = AiProposalStatus.NONE,
+    val isUnclear: Boolean = false
+)
 
 class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val db = HisabDatabase.getInstance(application)
@@ -85,6 +109,12 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
     private val _integrityReport = MutableStateFlow<IntegrityReport?>(null)
     val integrityReport: StateFlow<IntegrityReport?> = _integrityReport.asStateFlow()
 
+    private val _aiMessages = MutableStateFlow<List<AiUiMessage>>(emptyList())
+    val aiMessages: StateFlow<List<AiUiMessage>> = _aiMessages.asStateFlow()
+
+    private val _aiBusy = MutableStateFlow(false)
+    val aiBusy: StateFlow<Boolean> = _aiBusy.asStateFlow()
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -98,6 +128,342 @@ class HisabViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStatus() {
         _statusMessage.value = null
+    }
+
+    fun setGroqApiKey(key: String) {
+        viewModelScope.launch {
+            prefs.setGroqApiKey(key)
+            _statusMessage.value = bn("Groq API key saved locally.", "Groq API Key সেভ হয়েছে।")
+        }
+    }
+
+    fun setGroqModel(model: String) {
+        viewModelScope.launch {
+            prefs.setGroqModel(model)
+            _statusMessage.value = bn("Groq model updated.", "Groq মডেল আপডেট হয়েছে।")
+        }
+    }
+
+    fun clearAiChat() {
+        _aiMessages.value = emptyList()
+    }
+
+    private fun isAffirmativeReply(text: String): Boolean {
+        val norm = text.trim().lowercase().trimEnd('.', '!', '?')
+        return norm in setOf(
+            "yes", "y", "yeah", "yep", "ok", "okay", "sure", "confirm", "do it",
+            "হ্যাঁ", "হ্যা", "হুম", "জি", "জ্বি", "ঠিক আছে", "করো", "করুন", "ওকে", "কনফার্ম", "ha", "haa", "hae"
+        )
+    }
+
+    private fun isNegativeReply(text: String): Boolean {
+        val norm = text.trim().lowercase().trimEnd('.', '!', '?')
+        return norm in setOf(
+            "no", "n", "nope", "cancel", "stop", "don't", "dont",
+            "না", "নাহ", "বাতিল", "করবেন না", "লাগবে না", "na", "nah"
+        )
+    }
+
+    fun sendAiMessage(rawText: String) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty() || _aiBusy.value) return
+
+        val pendingMsg = _aiMessages.value.lastOrNull {
+            !it.isUser && it.proposal != null && it.proposalStatus == AiProposalStatus.PENDING
+        }
+
+        _aiMessages.value = _aiMessages.value + AiUiMessage(isUser = true, text = trimmed)
+
+        if (pendingMsg != null && isAffirmativeReply(trimmed)) {
+            confirmAiProposal(pendingMsg.id)
+            return
+        }
+        if (pendingMsg != null && isNegativeReply(trimmed)) {
+            rejectAiProposal(pendingMsg.id)
+            return
+        }
+
+        val apiKey = prefsState.value.groqApiKey.trim()
+        if (apiKey.isEmpty()) {
+            _aiMessages.value = _aiMessages.value + AiUiMessage(
+                isUser = false,
+                text = bn(
+                    "Please enter and save your Groq API key above before chatting.",
+                    "চ্যাট শুরু করার আগে উপরে আপনার Groq API Key দিয়ে সেভ করুন।"
+                ),
+                isUnclear = true
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            _aiBusy.value = true
+            try {
+                val systemPrompt = buildAiSystemPrompt()
+                val history = _aiMessages.value
+                    .dropLast(1)
+                    .takeLast(8)
+                    .map { AiChatTurn(role = if (it.isUser) "user" else "assistant", content = it.text) }
+
+                val parsed = withContext(Dispatchers.IO) {
+                    GroqAiClient.sendChatCompletion(
+                        apiKey = apiKey,
+                        model = prefsState.value.groqModel,
+                        systemPrompt = systemPrompt,
+                        history = history,
+                        userMessage = trimmed
+                    )
+                }
+
+                // Mark any earlier pending proposal superseded if AI issued a new proposal
+                val baseList = if (parsed.action == AiActionType.CONFIRM_ACTION) {
+                    _aiMessages.value.map {
+                        if (it.proposalStatus == AiProposalStatus.PENDING) it.copy(proposalStatus = AiProposalStatus.REJECTED) else it
+                    }
+                } else {
+                    _aiMessages.value
+                }
+
+                val aiMsg = AiUiMessage(
+                    isUser = false,
+                    text = parsed.reply,
+                    proposal = parsed.proposal,
+                    proposalStatus = if (parsed.action == AiActionType.CONFIRM_ACTION && parsed.proposal != null) {
+                        AiProposalStatus.PENDING
+                    } else {
+                        AiProposalStatus.NONE
+                    },
+                    isUnclear = parsed.action == AiActionType.UNCLEAR
+                )
+                _aiMessages.value = baseList + aiMsg
+            } catch (e: Exception) {
+                _aiMessages.value = _aiMessages.value + AiUiMessage(
+                    isUser = false,
+                    text = bn(
+                        "AI request failed: ${e.message ?: "Check your internet connection & Groq API key."}",
+                        "AI সংযোগে সমস্যা হয়েছে: ${e.message ?: "ইন্টারনেট ও Groq API Key যাচাই করুন।"}"
+                    ),
+                    isUnclear = true
+                )
+            } finally {
+                _aiBusy.value = false
+            }
+        }
+    }
+
+    fun transcribeAndSendVoice(audioFile: File) {
+        val apiKey = prefsState.value.groqApiKey.trim()
+        if (apiKey.isEmpty()) {
+            runCatching { audioFile.delete() }
+            _statusMessage.value = bn("Save your Groq API key first for voice input.", "ভয়েস ইনপুটের জন্য আগে Groq API Key সেভ করুন।")
+            return
+        }
+        viewModelScope.launch {
+            _aiBusy.value = true
+            try {
+                val transcript = withContext(Dispatchers.IO) {
+                    try {
+                        GroqAiClient.transcribeAudio(apiKey, audioFile)
+                    } finally {
+                        runCatching { audioFile.delete() }
+                    }
+                }
+                _aiBusy.value = false
+                if (transcript.isBlank()) {
+                    _aiMessages.value = _aiMessages.value + AiUiMessage(
+                        isUser = false,
+                        text = bn(
+                            "Sorry, I couldn't hear anything clearly. Please speak again.",
+                            "দুঃখিত, আপনার কথা স্পষ্ট শোনা যায়নি। অনুগ্রহ করে আবার বলুন।"
+                        ),
+                        isUnclear = true
+                    )
+                } else {
+                    sendAiMessage(transcript)
+                }
+            } catch (e: Exception) {
+                _aiBusy.value = false
+                _aiMessages.value = _aiMessages.value + AiUiMessage(
+                    isUser = false,
+                    text = bn(
+                        "Voice recognition failed: ${e.message ?: "Check internet & API key."}",
+                        "ভয়েস বুঝতে সমস্যা হয়েছে: ${e.message ?: "ইন্টারনেট ও API Key যাচাই করুন।"}"
+                    ),
+                    isUnclear = true
+                )
+            }
+        }
+    }
+
+    fun confirmAiProposal(messageId: String) {
+        val target = _aiMessages.value.firstOrNull { it.id == messageId } ?: return
+        val proposal = target.proposal ?: return
+        if (target.proposalStatus != AiProposalStatus.PENDING) return
+
+        viewModelScope.launch {
+            _aiBusy.value = true
+            try {
+                val savedTx = repo.executeAiProposal(proposal)
+                val catText = proposal.newCategory?.let {
+                    if (prefsState.value.language == AppLanguage.BN) "নতুন ক্যাটাগরি '${it.nameBn}' তৈরি সহ " else "with new category '${it.name}' "
+                }.orEmpty()
+                _aiMessages.value = _aiMessages.value.map {
+                    if (it.id == messageId) it.copy(proposalStatus = AiProposalStatus.CONFIRMED) else it
+                } + AiUiMessage(
+                    isUser = false,
+                    text = bn(
+                        "Done! Recorded ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) ${catText}and updated all balances automatically.",
+                        "সম্পন্ন! ${MoneyAndDate.formatPoisha(savedTx.amountPoisha)} (${savedTx.description}) ${catText}হিসাবে লেখা হয়েছে এবং সব ব্যালেন্স অটো আপডেট হয়েছে।"
+                    )
+                )
+            } catch (e: Exception) {
+                _aiMessages.value = _aiMessages.value + AiUiMessage(
+                    isUser = false,
+                    text = bn(
+                        "Could not record entry: ${e.message ?: "Invalid transaction."}",
+                        "এন্ট্রি করা যায়নি: ${e.message ?: "তথ্যে সমস্যা আছে।"}"
+                    ),
+                    isUnclear = true
+                )
+            } finally {
+                _aiBusy.value = false
+            }
+        }
+    }
+
+    fun rejectAiProposal(messageId: String) {
+        val target = _aiMessages.value.firstOrNull { it.id == messageId } ?: return
+        if (target.proposalStatus != AiProposalStatus.PENDING) return
+        _aiMessages.value = _aiMessages.value.map {
+            if (it.id == messageId) it.copy(proposalStatus = AiProposalStatus.REJECTED) else it
+        } + AiUiMessage(
+            isUser = false,
+            text = bn(
+                "Cancelled. Nothing was added to your ledger.",
+                "বাতিল করা হয়েছে। হিসাবে কোনো এন্ট্রি যোগ করা হয়নি।"
+            )
+        )
+    }
+
+    private fun buildAiSystemPrompt(): String {
+        val snap = dashboard.value
+        val cats = categories.value
+        val txs = transactions.value
+        val todayStr = MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka())
+        val langPref = if (prefsState.value.language == AppLanguage.BN) "Bangla (বাংলা)" else "English"
+
+        val contextJson = JSONObject().apply {
+            put("todayDateDdMmYyyy", todayStr)
+            put("selectedMonth", _selectedMonth.value.toString())
+            put("appLanguage", langPref)
+            if (snap != null) {
+                put("summaryBDT", JSONObject().apply {
+                    put("cashInHand", MoneyAndDate.formatPoisha(snap.cashBalancePoisha))
+                    put("bankBalance", MoneyAndDate.formatPoisha(snap.bankBalancePoisha))
+                    put("totalCashAndBank", MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha))
+                    put("outstandingDebt", MoneyAndDate.formatPoisha(snap.outstandingDebtPoisha))
+                    put("remainingInBankIfAllDebtsPaidFromBank", MoneyAndDate.formatPoisha(snap.bankBalancePoisha - snap.outstandingDebtPoisha))
+                    put("outstandingReceivables", MoneyAndDate.formatPoisha(snap.outstandingReceivablesPoisha))
+                    put("loanFundRemaining", MoneyAndDate.formatPoisha(snap.restrictedFundRemainingPoisha))
+                    put("netWorth", MoneyAndDate.formatPoisha(snap.netWorthPoisha))
+                    put("selectedMonthIncome", MoneyAndDate.formatPoisha(snap.thisMonthIncomePoisha))
+                    put("selectedMonthExpenses", MoneyAndDate.formatPoisha(snap.thisMonthExpensesPoisha))
+                    put("selectedMonthOpeningCarryOver", MoneyAndDate.formatPoisha(snap.selectedMonthOpeningBalancePoisha))
+                    put("selectedMonthClosing", MoneyAndDate.formatPoisha(snap.selectedMonthClosingBalancePoisha))
+                })
+                put("accounts", JSONArray().apply {
+                    snap.accounts.forEach { a ->
+                        put(JSONObject().apply {
+                            put("name", a.account.name)
+                            put("type", a.account.type.name)
+                            put("balance", MoneyAndDate.formatPoisha(a.currentBalancePoisha))
+                            put("isDefault", a.account.isDefault)
+                        })
+                    }
+                })
+                put("debtsAndReceivables", JSONArray().apply {
+                    snap.debts.forEach { d ->
+                        put(JSONObject().apply {
+                            put("person", d.person.name)
+                            put("remainingDebt", MoneyAndDate.formatPoisha(d.remainingDebtPoisha))
+                            put("remainingReceivable", MoneyAndDate.formatPoisha(d.remainingReceivablePoisha))
+                        })
+                    }
+                })
+                put("loanFunds", JSONArray().apply {
+                    snap.funds.forEach { f ->
+                        put(JSONObject().apply {
+                            put("name", f.fund.name)
+                            put("remaining", MoneyAndDate.formatPoisha(f.remainingPoisha))
+                        })
+                    }
+                })
+            }
+            put("categories", JSONArray().apply {
+                cats.forEach { c ->
+                    put(JSONObject().apply {
+                        put("name", c.name)
+                        put("nameBn", c.nameBn)
+                        put("type", c.type.name)
+                    })
+                }
+            })
+            put("recentTransactions", JSONArray().apply {
+                txs.take(15).forEach { t ->
+                    put(JSONObject().apply {
+                        put("date", t.dateDdMmYyyy)
+                        put("type", t.type.name)
+                        put("amount", MoneyAndDate.formatPoisha(t.amountPoisha))
+                        put("description", t.description)
+                    })
+                }
+            })
+        }
+
+        return """
+You are "My Hisab AI", the intelligent personal accounting assistant inside the My Hisab Android app (currency BDT ৳, date format DD-MM-YYYY, timezone Asia/Dhaka).
+You understand Bangla (বাংলা), Banglish (e.g. "khoroch 500", "bank theke"), and English fluently.
+
+LIVE LEDGER DATA:
+$contextJson
+
+STRICT RULES:
+1. NEVER guess or make a wrong accounting entry.
+   - If the user message is vague, missing an amount, missing whether an item is an EXPENSE/purchase (কেনা/খরচ) vs INCOME/sale (বিক্রি/আয়), or you are unsure what they mean, set "action": "unclear", set "proposal": null, and politely say you didn't understand ("দুঃখিত, আমি পুরোপুরি বুঝতে পারিনি...") and ask specifically what is missing.
+2. ALWAYS ASK YES/NO CONFIRMATION BEFORE SAVING OR CREATING A NEW CATEGORY:
+   - Whenever the user asks to record an entry OR open a new category (for example: "নতুন ক্যাটাগরি একটা খেলনা গাড়ি কিনায় খরচ ৩০০০" or "বিক্রি করলাম ৩৫০০"), you MUST return "action": "confirm_action" with a clear Yes/No question in "reply" explaining exact details (transaction type: খরচ/EXPENSE or আয়/INCOME, amount, account, and whether a new category will be created).
+   - If the user asks to open a NEW category OR no existing category matches well, put it in "proposal.newCategory": {"name": "...", "nameBn": "...", "type": "EXPENSE" or "INCOME"} and ask clearly in "reply": e.g., "আমি কি 'খেলনা গাড়ি' নামে একটি নতুন খরচ ক্যাটাগরি খুলে ৳৩,০০০.০০ খরচ হিসেবে লিখবো?"
+   - Note: If the user says they SOLD something ("বিক্রি", "বিক্রয়", "sold"), that is INCOME; if they BOUGHT or SPENT ("কিনায়", "কেনা", "খরচ", "bought", "spent"), that is EXPENSE.
+3. ACCOUNT DEFAULTS:
+   - If the user mentions bank/ব্যাংক, set accountName to the BANK account's exact name.
+   - If the user mentions cash/ক্যাশ/হাতে, set accountName to the CASH account's exact name.
+   - For DEBT_REPAYMENT when no account is specified, prefer the BANK account (because the user pays debts from bank).
+   - Otherwise use the default account's exact name.
+4. QUESTIONS & INSIGHTS ("action": "answer"):
+   - Answer balance, debt, receivable, monthly income/expense, and accounting questions accurately from LIVE LEDGER DATA above.
+5. REPLY LANGUAGE:
+   - Reply in Bangla if the user writes in Bangla/Banglish (or if appLanguage is Bangla), otherwise English.
+6. OUTPUT FORMAT:
+   Respond ONLY with a single valid JSON object matching this exact schema (no markdown outside JSON):
+   {
+     "action": "answer" | "confirm_action" | "unclear",
+     "reply": "string",
+     "proposal": {
+       "transactionType": "EXPENSE" | "INCOME" | "ACCOUNT_TRANSFER" | "BORROWED" | "LENT" | "DEBT_REPAYMENT" | "RECEIVABLE_COLLECTION" | "SAVINGS_ALLOCATION" | "OTHER_DEPOSIT",
+       "amount": "numeric string like 3000",
+       "date": "DD-MM-YYYY",
+       "description": "short clear description",
+       "accountName": "exact account name from LIVE LEDGER DATA",
+       "fromAccountName": "",
+       "toAccountName": "",
+       "existingCategoryName": "exact category name if reusing existing, else empty",
+       "newCategory": {"name": "English Name", "nameBn": "বাংলা নাম", "type": "EXPENSE" | "INCOME"} | null,
+       "personName": "person name for debt/lent/repay/collect, else empty",
+       "fundName": "",
+       "notes": ""
+     } | null
+   }
+""".trimIndent()
     }
 
     fun unlock() {

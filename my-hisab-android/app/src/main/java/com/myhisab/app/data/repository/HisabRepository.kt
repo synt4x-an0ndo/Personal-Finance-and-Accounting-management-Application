@@ -1,6 +1,7 @@
 package com.myhisab.app.data.repository
 
 import androidx.room.withTransaction
+import com.myhisab.app.data.ai.AiTransactionProposal
 import com.myhisab.app.data.backup.BackupPayload
 import com.myhisab.app.data.backup.BackupSerializer
 import com.myhisab.app.data.local.HisabDatabase
@@ -171,6 +172,101 @@ class HisabRepository(
     suspend fun saveTransaction(request: TransactionRequest): TransactionEntity =
         db.withTransaction {
             engine.saveTransaction(store, request)
+        }
+
+    suspend fun executeAiProposal(proposal: AiTransactionProposal): TransactionEntity =
+        db.withTransaction {
+            engine.ensureSeedCategories(store)
+            val defaultCash = engine.ensureDefaultCashAccount(store)
+            val allAccounts = dao.getAllAccounts()
+            val bankAccount = allAccounts.firstOrNull { it.type == AccountType.BANK }
+            val cashAccount = allAccounts.firstOrNull { it.type == AccountType.CASH } ?: defaultCash
+
+            fun findAccountId(hint: String, fallback: AccountEntity): Long {
+                val h = hint.trim().lowercase()
+                if (h.isEmpty()) return fallback.id
+                allAccounts.firstOrNull { it.name.equals(h, ignoreCase = true) }?.let { return it.id }
+                allAccounts.firstOrNull { it.name.lowercase().contains(h) || h.contains(it.name.lowercase()) }?.let { return it.id }
+                if (h.contains("bank") || h.contains("ব্যাংক")) return bankAccount?.id ?: fallback.id
+                if (h.contains("cash") || h.contains("ক্যাশ") || h.contains("হাত")) return cashAccount.id
+                if (h.contains("bkash") || h.contains("বিকাশ")) {
+                    allAccounts.firstOrNull { it.type == AccountType.BKASH }?.let { return it.id }
+                }
+                if (h.contains("nagad") || h.contains("নগদ")) {
+                    allAccounts.firstOrNull { it.type == AccountType.NAGAD }?.let { return it.id }
+                }
+                if (h.contains("rocket") || h.contains("রকেট")) {
+                    allAccounts.firstOrNull { it.type == AccountType.ROCKET }?.let { return it.id }
+                }
+                if (h.contains("wallet")) {
+                    allAccounts.firstOrNull { it.type in setOf(AccountType.BKASH, AccountType.NAGAD, AccountType.ROCKET) }?.let { return it.id }
+                }
+                return fallback.id
+            }
+
+            var categoryId: Long? = null
+            if (proposal.transactionType == TransactionType.INCOME || proposal.transactionType == TransactionType.EXPENSE) {
+                val desiredCatType = if (proposal.transactionType == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
+                val allCats = dao.getAllCategories()
+                val newCat = proposal.newCategory
+                if (newCat != null) {
+                    val existing = allCats.firstOrNull {
+                        it.type == desiredCatType &&
+                            (it.name.equals(newCat.name, ignoreCase = true) || it.nameBn.equals(newCat.nameBn, ignoreCase = true))
+                    }
+                    categoryId = existing?.id ?: engine.createCategory(store, newCat.name, newCat.nameBn, desiredCatType).id
+                } else if (proposal.existingCategoryName.isNotBlank()) {
+                    val q = proposal.existingCategoryName.trim().lowercase()
+                    categoryId = allCats.firstOrNull {
+                        it.type == desiredCatType &&
+                            (it.name.lowercase() == q || it.nameBn.lowercase() == q || it.name.lowercase().contains(q) || it.nameBn.lowercase().contains(q))
+                    }?.id
+                }
+                if (categoryId == null) {
+                    categoryId = engine.suggestCategory(proposal.description, desiredCatType, dao.getAllCategories())?.id
+                        ?: dao.getAllCategories().firstOrNull { it.type == desiredCatType && it.name.startsWith("Other", ignoreCase = true) }?.id
+                        ?: dao.getAllCategories().firstOrNull { it.type == desiredCatType }?.id
+                }
+            }
+
+            val preferredFallback = if (proposal.transactionType == TransactionType.DEBT_REPAYMENT) {
+                bankAccount ?: defaultCash
+            } else {
+                defaultCash
+            }
+            val accountId = findAccountId(proposal.accountName, preferredFallback)
+            val fromAccountId = findAccountId(proposal.fromAccountName, cashAccount)
+            val toAccountId = findAccountId(proposal.toAccountName, bankAccount ?: defaultCash)
+
+            val fundId = if (proposal.fundName.isNotBlank()) {
+                val fHint = proposal.fundName.trim().lowercase()
+                dao.getAllFunds().firstOrNull {
+                    it.name.lowercase() == fHint || it.name.lowercase().contains(fHint)
+                }?.id
+            } else null
+
+            val todayStr = MoneyAndDate.formatDateDdMmYyyy(MoneyAndDate.todayDhaka())
+            val dateStr = proposal.dateDdMmYyyy.takeIf {
+                runCatching { MoneyAndDate.parseDateDdMmYyyy(it) }.isSuccess
+            } ?: todayStr
+
+            engine.saveTransaction(
+                store,
+                TransactionRequest(
+                    type = proposal.transactionType,
+                    amountText = proposal.amount,
+                    dateDdMmYyyy = dateStr,
+                    description = proposal.description.ifBlank { proposal.transactionType.name.replace("_", " ") },
+                    accountId = accountId,
+                    fromAccountId = fromAccountId,
+                    toAccountId = toAccountId,
+                    categoryId = categoryId,
+                    personName = proposal.personName,
+                    fundName = proposal.fundName,
+                    fundId = fundId,
+                    notes = proposal.notes
+                )
+            )
         }
 
     suspend fun deleteTransaction(id: Long) {

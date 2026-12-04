@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Category
@@ -87,6 +88,7 @@ fun OverviewScreen(
     people: List<PersonEntity>,
     onSelectMonth: (YearMonth) -> Unit,
     onNavigateForm: (TransactionType) -> Unit,
+    onNavigateAi: () -> Unit = {},
     onNavigateFunds: () -> Unit,
     onNavigateTransactions: () -> Unit,
     onNavigateCategories: () -> Unit,
@@ -130,6 +132,7 @@ fun OverviewScreen(
                     Text("BDT (৳) • Asia/Dhaka", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row {
+                    IconButton(onClick = onNavigateAi) { Icon(Icons.Default.AutoAwesome, contentDescription = strings.aiAssistantTitle, tint = EmeraldDeep) }
                     IconButton(onClick = onNavigateCategories) { Icon(Icons.Default.Category, contentDescription = strings.categoriesTitle) }
                     IconButton(onClick = onNavigateBackup) { Icon(Icons.Default.Backup, contentDescription = strings.backupRestoreTitle) }
                     IconButton(onClick = onNavigateBuild) { Icon(Icons.Default.Build, contentDescription = strings.buildPageTitle) }
@@ -242,6 +245,8 @@ fun OverviewScreen(
                             color = EmeraldDeep
                         )
                     }
+                    val netAfterDebtsPoisha = snap.totalAvailableBalancePoisha - snap.outstandingDebtPoisha
+                    val bankAfterDebtPoisha = snap.bankBalancePoisha - snap.outstandingDebtPoisha
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -257,13 +262,17 @@ fun OverviewScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text(strings.actualInHand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (strings.isBn) "সব দেনা বাদে নিজের টাকা" else "Own Money (After Debts)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                MoneyAndDate.formatPoisha(snap.ownMoneyBalancePoisha),
+                                MoneyAndDate.formatPoisha(netAfterDebtsPoisha),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (snap.ownMoneyBalancePoisha >= 0L) EmeraldPrimary else ExpenseRed
+                                color = if (netAfterDebtsPoisha >= 0L) EmeraldPrimary else ExpenseRed
                             )
                         }
                     }
@@ -283,7 +292,11 @@ fun OverviewScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "${strings.differenceLabel}: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}",
+                                if (language == AppLanguage.BN) {
+                                    "ব্যাংক (${MoneyAndDate.formatPoisha(snap.bankBalancePoisha)}) − দেনা (${MoneyAndDate.formatPoisha(snap.outstandingDebtPoisha)}) = ব্যাংকে বাকি ${MoneyAndDate.formatPoisha(bankAfterDebtPoisha)} • পাওনা সহ নিট: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}"
+                                } else {
+                                    "Bank (${MoneyAndDate.formatPoisha(snap.bankBalancePoisha)}) − Debt (${MoneyAndDate.formatPoisha(snap.outstandingDebtPoisha)}) = Bank left ${MoneyAndDate.formatPoisha(bankAfterDebtPoisha)} • Net Worth: ${MoneyAndDate.formatPoisha(snap.netWorthPoisha)}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -301,6 +314,7 @@ fun OverviewScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                AssistChip(onClick = onNavigateAi, label = { Text(strings.aiQuickChip) }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp), tint = EmeraldDeep) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.INCOME) }, label = { Text(strings.addIncome) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.EXPENSE) }, label = { Text(strings.addExpense) }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(16.dp)) })
                 AssistChip(onClick = { onNavigateForm(TransactionType.OTHER_DEPOSIT) }, label = { Text(strings.addBalanceChip) }, leadingIcon = { Icon(Icons.Default.AccountBalance, null, Modifier.size(16.dp)) })
@@ -509,6 +523,8 @@ fun OverviewScreen(
     }
 
     if (showHandBreakdown) {
+        val ownAfterDebts = snap.totalAvailableBalancePoisha - snap.outstandingDebtPoisha
+        val bankAfterDebts = snap.bankBalancePoisha - snap.outstandingDebtPoisha
         AlertDialog(
             onDismissRequest = { showHandBreakdown = false },
             title = { Text(strings.handReconciliationTitle) },
@@ -518,13 +534,24 @@ fun OverviewScreen(
                     BreakdownRow(if (strings.isBn) "মোট ক্যাশ বাহির (−)" else "Cash Outflows (−)", MoneyAndDate.formatPoisha(snap.cashOutflowsPoisha))
                     HorizontalDivider()
                     BreakdownRow(strings.shouldBeInHand, MoneyAndDate.formatPoisha(snap.cashBalancePoisha), bold = true)
-                    BreakdownRow(strings.bankBalance, MoneyAndDate.formatPoisha(snap.bankBalancePoisha))
-                    BreakdownRow(strings.totalPhysicalBalance, MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha))
-                    BreakdownRow("${strings.loanFundsBalance} (−)", MoneyAndDate.formatPoisha(snap.restrictedFundRemainingPoisha))
-                    HorizontalDivider()
-                    BreakdownRow(strings.actualInHand, MoneyAndDate.formatPoisha(snap.ownMoneyBalancePoisha), bold = true)
-                    BreakdownRow("${strings.outstandingReceivables} (+)", MoneyAndDate.formatPoisha(snap.outstandingReceivablesPoisha))
+                    BreakdownRow("${strings.bankBalance} (+)", MoneyAndDate.formatPoisha(snap.bankBalancePoisha))
+                    BreakdownRow(strings.totalPhysicalBalance, MoneyAndDate.formatPoisha(snap.totalAvailableBalancePoisha), bold = true)
                     BreakdownRow("${strings.outstandingDebt} (−)", MoneyAndDate.formatPoisha(snap.outstandingDebtPoisha))
+                    HorizontalDivider()
+                    BreakdownRow(
+                        if (strings.isBn) "সব দেনা বাদে নিজের টাকা" else "Own Money (After Debts)",
+                        MoneyAndDate.formatPoisha(ownAfterDebts),
+                        bold = true
+                    )
+                    BreakdownRow(
+                        if (strings.isBn) "• ব্যাংক থেকে দেনা দিলে ব্যাংকে বাকি" else "• Bank left if debts paid from Bank",
+                        MoneyAndDate.formatPoisha(bankAfterDebts)
+                    )
+                    BreakdownRow(
+                        if (strings.isBn) "• অব্যবহৃত লোন ফান্ড (দেনার অংশ)" else "• Unspent Loan Funds (inside debt)",
+                        MoneyAndDate.formatPoisha(snap.restrictedFundRemainingPoisha)
+                    )
+                    BreakdownRow("${strings.outstandingReceivables} (+)", MoneyAndDate.formatPoisha(snap.outstandingReceivablesPoisha))
                     HorizontalDivider()
                     BreakdownRow(strings.netWorth, MoneyAndDate.formatPoisha(snap.netWorthPoisha), bold = true)
                 }

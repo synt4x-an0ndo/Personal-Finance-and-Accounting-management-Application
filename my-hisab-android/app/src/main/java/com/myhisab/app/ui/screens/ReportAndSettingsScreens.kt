@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.myhisab.app.data.local.entity.AuditLogEntity
@@ -436,11 +437,14 @@ fun SettingsScreen(
     onOpenCategories: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenBuild: () -> Unit,
+    onSetGroqApiKey: (String) -> Unit = {},
+    onSetGroqModel: (String) -> Unit = {},
     onResetAllToZero: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showPinDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var groqKeyDraft by remember(prefsState.groqApiKey) { mutableStateOf(prefsState.groqApiKey) }
 
     Scaffold(
         topBar = { HisabTopBar(strings.settingsTitle, onBack = onBack) },
@@ -526,6 +530,47 @@ fun SettingsScreen(
                                 Icon(Icons.Default.Lock, null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(strings.lockAppNow)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(strings.aiAssistantTitle, style = MaterialTheme.typography.titleMedium, color = EmeraldDeep)
+                        Text(
+                            if (strings.isBn) "চ্যাট ও ভয়েস (Whisper) AI চালু রাখতে আপনার Groq API Key দিন।"
+                            else "Configure your Groq API Key for Bangla/English AI chat & Whisper voice input.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = groqKeyDraft,
+                            onValueChange = { groqKeyDraft = it },
+                            label = { Text(strings.aiApiKeyLabel) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onSetGroqApiKey(groqKeyDraft) }) {
+                                Text(strings.aiSaveKeyBtn)
+                            }
+                            if (prefsState.groqApiKey.isNotBlank()) {
+                                TextButton(onClick = { groqKeyDraft = ""; onSetGroqApiKey("") }) {
+                                    Text(if (strings.isBn) "মুছুন" else "Clear", color = ExpenseRed)
+                                }
+                            }
+                        }
+                        Text(strings.aiModelLabel, style = MaterialTheme.typography.labelMedium)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("llama-3.3-70b-versatile", "llama-3.1-8b-instant").forEach { modelId ->
+                                FilterChip(
+                                    selected = prefsState.groqModel == modelId,
+                                    onClick = { onSetGroqModel(modelId) },
+                                    label = { Text(modelId) }
+                                )
                             }
                         }
                     }
@@ -887,7 +932,7 @@ fun BuildInfoScreen(
                         )
                         BuildRow(if (strings.isBn) "অ্যাপের নাম" else "App Name", "My Hisab (আমার হিসাব)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.1 (Build 8)")
+                        BuildRow(if (strings.isBn) "ভার্সন" else "Version", "1.5.2 (Build 9)")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(if (strings.isBn) "প্যাকেজ আইডি" else "Package ID", "com.myhisab.app")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -902,7 +947,7 @@ fun BuildInfoScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         BuildRow(
                             if (strings.isBn) "নেটওয়ার্ক অ্যাক্সেস" else "Network Access",
-                            if (strings.isBn) "১০০% অফলাইন\nকোনো INTERNET পারমিশন নেই" else "100% Offline\nZero INTERNET Permission"
+                            if (strings.isBn) "অফলাইন লেজার\n+ ঐচ্ছিক Groq AI (চ্যাট/ভয়েস)" else "Offline Ledger\n+ Optional Groq AI (Chat/Voice)"
                         )
                     }
                 }

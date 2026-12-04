@@ -44,6 +44,7 @@ import com.myhisab.app.ui.i18n.stringsFor
 import com.myhisab.app.ui.screens.AccountDetailsScreen
 import com.myhisab.app.ui.screens.AccountsScreen
 import com.myhisab.app.ui.screens.AddTransactionHubScreen
+import com.myhisab.app.ui.screens.AiAssistantScreen
 import com.myhisab.app.ui.screens.AppLockScreen
 import com.myhisab.app.ui.screens.BackupRestoreScreen
 import com.myhisab.app.ui.screens.BuildInfoScreen
@@ -86,6 +87,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
     val statusMsg by vm.statusMessage.collectAsStateWithLifecycle()
     val isUnlocked by vm.isUnlocked.collectAsStateWithLifecycle()
     val integrity by vm.integrityReport.collectAsStateWithLifecycle()
+    val aiMessages by vm.aiMessages.collectAsStateWithLifecycle()
+    val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
 
     val strings = stringsFor(prefsState.language)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -187,6 +190,7 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             people = people,
                             onSelectMonth = vm::setSelectedMonth,
                             onNavigateForm = { type -> navController.navigate("form/${type.name}?txId=-1&person=&amount=&accountId=-1") },
+                            onNavigateAi = { navController.navigate("ai") },
                             onNavigateFunds = { navController.navigate("funds") },
                             onNavigateTransactions = { navController.navigate("transactions") },
                             onNavigateCategories = { navController.navigate("categories") },
@@ -251,7 +255,27 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onSelectType = { type ->
                                 navController.popBackStack()
                                 navController.navigate("form/${type.name}?txId=-1&person=")
+                            },
+                            onOpenAi = {
+                                navController.popBackStack()
+                                navController.navigate("ai")
                             }
+                        )
+                    }
+                    composable("ai") {
+                        AiAssistantScreen(
+                            strings = strings,
+                            groqApiKey = prefsState.groqApiKey,
+                            messages = aiMessages,
+                            isBusy = aiBusy,
+                            onBack = { navController.popBackStack() },
+                            onSaveApiKey = vm::setGroqApiKey,
+                            onSendMessage = vm::sendAiMessage,
+                            onSendVoiceFile = vm::transcribeAndSendVoice,
+                            onConfirmProposal = vm::confirmAiProposal,
+                            onRejectProposal = vm::rejectAiProposal,
+                            onClearChat = vm::clearAiChat,
+                            onError = vm::showStatus
                         )
                     }
                     composable(
@@ -364,6 +388,8 @@ private fun MyHisabRoot(vm: HisabViewModel) {
                             onOpenCategories = { navController.navigate("categories") },
                             onOpenBackupRestore = { navController.navigate("backup") },
                             onOpenBuild = { navController.navigate("build") },
+                            onSetGroqApiKey = vm::setGroqApiKey,
+                            onSetGroqModel = vm::setGroqModel,
                             onResetAllToZero = vm::resetAllToZero
                         )
                     }

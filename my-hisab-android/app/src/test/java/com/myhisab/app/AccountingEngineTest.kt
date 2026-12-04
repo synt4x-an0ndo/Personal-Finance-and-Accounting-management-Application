@@ -1,5 +1,7 @@
 package com.myhisab.app
 
+import com.myhisab.app.data.ai.AiActionType
+import com.myhisab.app.data.ai.GroqAiClient
 import com.myhisab.app.data.backup.BackupPayload
 import com.myhisab.app.data.backup.BackupSerializer
 import com.myhisab.app.data.local.entity.AccountEntity
@@ -21,6 +23,8 @@ import com.myhisab.app.domain.model.TransactionType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -714,5 +718,56 @@ class AccountingEngineTest {
         assertEquals(0L, zeroSnap.netWorthPoisha)
         assertEquals(2, zeroSnap.accounts.size)
         assertTrue(engine.verifyIntegrity(store).isBalanced)
+    }
+
+    @Test
+    fun test20_groqAiResponseParsingAndConfirmationFlow() {
+        val confirmJson = """
+            ```json
+            {
+              "action": "confirm_action",
+              "reply": "আমি কি 'খেলনা গাড়ি' নামে একটি নতুন খরচ ক্যাটাগরি খুলে ৳৩,০০০.০০ খরচ হিসেবে এন্ট্রি করবো?",
+              "proposal": {
+                "transactionType": "EXPENSE",
+                "amount": "3000",
+                "date": "04-12-2026",
+                "description": "খেলনা গাড়ি কেনা",
+                "accountName": "Cash in Hand",
+                "fromAccountName": "",
+                "toAccountName": "",
+                "existingCategoryName": "",
+                "newCategory": {
+                  "name": "Toy Car",
+                  "nameBn": "খেলনা গাড়ি",
+                  "type": "EXPENSE"
+                },
+                "personName": "",
+                "fundName": "",
+                "notes": ""
+              }
+            }
+            ```
+        """.trimIndent()
+        val parsed = GroqAiClient.parseAiResponseJson(confirmJson)
+        assertEquals(AiActionType.CONFIRM_ACTION, parsed.action)
+        assertNotNull(parsed.proposal)
+        assertEquals(TransactionType.EXPENSE, parsed.proposal?.transactionType)
+        assertEquals("3000", parsed.proposal?.amount)
+        assertEquals("খেলনা গাড়ি", parsed.proposal?.newCategory?.nameBn)
+        assertEquals(CategoryType.EXPENSE, parsed.proposal?.newCategory?.type)
+
+        val unclearJson = """
+            {"action":"unclear","reply":"দুঃখিত, আমি বুঝতে পারিনি — এটি কি কেনা (খরচ) নাকি বিক্রি (আয়)?","proposal":null}
+        """.trimIndent()
+        val unclear = GroqAiClient.parseAiResponseJson(unclearJson)
+        assertEquals(AiActionType.UNCLEAR, unclear.action)
+        assertNull(unclear.proposal)
+
+        val answerJson = """
+            {"action":"answer","reply":"ব্যাংকে ৳19,000 আছে, ৳15,000 দেনা শোধ করলে ব্যাংকে ৳4,000 বাকি থাকবে।","proposal":null}
+        """.trimIndent()
+        val answer = GroqAiClient.parseAiResponseJson(answerJson)
+        assertEquals(AiActionType.ANSWER, answer.action)
+        assertNull(answer.proposal)
     }
 }
